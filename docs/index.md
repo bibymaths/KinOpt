@@ -41,6 +41,7 @@ The `kinopt` package contains the optimization code for estimating kinase effect
 
 - `kinopt.local` runs constrained local optimization with JAX/JAXopt-based solver mapping.
 - `kinopt.evol` runs population-based evolutionary optimization with QDax NSGA2/SPEA2.
+- `kinopt.evol` enforces alpha/beta bounds and per-group sum-to-one constraints through candidate repair before objective evaluation.
 - `kinopt.fitanalysis` contains post-fit analysis helpers.
 - `kinopt.optimality` contains KKT, feasibility, and diagnostic utilities.
 

@@ -16,6 +16,7 @@ from kinopt.evol.config.logconf import setup_logger
 
 jax.config.update("jax_enable_x64", True)
 logger = setup_logger()
+CONSTRAINT_TOL = 1e-8
 
 
 class Individual:
@@ -57,6 +58,51 @@ def _evaluate_problem(problem, x):
     return np.asarray(out["F"], dtype=np.float64)
 
 
+def _project_group_to_sum_one(x, start, count, lb, ub):
+    block = np.clip(x[start:start + count], lb[start:start + count], ub[start:start + count])
+    s = block.sum()
+    if s <= CONSTRAINT_TOL:
+        block = np.full(count, 1.0 / count, dtype=np.float64)
+    else:
+        block = block / s
+    return np.clip(block, lb[start:start + count], ub[start:start + count])
+
+
+def repair_candidate(problem, x):
+    """Repair one candidate to satisfy bounds and alpha/beta sum-to-one groups."""
+    x = np.asarray(x, dtype=np.float64).copy()
+    lb = np.asarray(problem.xl, dtype=np.float64)
+    ub = np.asarray(problem.xu, dtype=np.float64)
+    x = np.clip(x, lb, ub)
+
+    for start, count in zip(problem._alpha_starts, problem._alpha_counts):
+        x[start:start + count] = _project_group_to_sum_one(x, int(start), int(count), lb, ub)
+
+    for start, count in zip(problem._beta_starts, problem._beta_counts_arr):
+        x[start:start + count] = _project_group_to_sum_one(x, int(start), int(count), lb, ub)
+
+    return x
+
+
+def constraint_violation(problem, x, tol=CONSTRAINT_TOL):
+    x = np.asarray(x, dtype=np.float64)
+    lb = np.asarray(problem.xl, dtype=np.float64)
+    ub = np.asarray(problem.xu, dtype=np.float64)
+    bound_v = np.maximum(lb - x, 0.0).sum() + np.maximum(x - ub, 0.0).sum()
+
+    alpha_v = 0.0
+    for start, count in zip(problem._alpha_starts, problem._alpha_counts):
+        s = x[int(start):int(start + count)].sum()
+        alpha_v += max(abs(s - 1.0) - tol, 0.0)
+
+    beta_v = 0.0
+    for start, count in zip(problem._beta_starts, problem._beta_counts_arr):
+        s = x[int(start):int(start + count)].sum()
+        beta_v += max(abs(s - 1.0) - tol, 0.0)
+
+    return float(bound_v + alpha_v + beta_v)
+
+
 def _select_next_population(X, F, pop_size):
     """Elitist selection with feasibility-first ordering for constraint objectives."""
     loss = F[:, 0]
@@ -77,6 +123,10 @@ def _evolve_population(rng, X, xl, xu):
     mutation = rng.normal(0.0, 0.05, size=(n, d)) * (xu - xl)
     children = np.clip(children + mutation, xl, xu)
     return children
+
+
+def _repair_population(problem, X):
+    return np.asarray([repair_candidate(problem, x) for x in X], dtype=np.float64)
 
 
 def run_optimization(P_initial, P_initial_array, K_index, K_array, gene_psite_counts, beta_counts, PhosphorylationOptimizationProblem):
@@ -106,9 +156,11 @@ def run_optimization(P_initial, P_initial_array, K_index, K_array, gene_psite_co
     history = []
     t0 = time.perf_counter()
     X = rng.uniform(np.asarray(xl), np.asarray(xu), size=(pop_size, problem.n_var))
+    X = _repair_population(problem, X)
     F = np.asarray([_evaluate_problem(problem, x) for x in X], dtype=float)
     for _ in range(n_gen):
         children = _evolve_population(rng, X, np.asarray(xl), np.asarray(xu))
+        children = _repair_population(problem, children)
         F_children = np.asarray([_evaluate_problem(problem, x) for x in children], dtype=float)
         X_comb = np.vstack([X, children])
         F_comb = np.vstack([F, F_children])
@@ -124,6 +176,7 @@ def run_optimization(P_initial, P_initial_array, K_index, K_array, gene_psite_co
     result.history = history
     result.F = F_all
     result.X = X_all
+    result.CV = np.asarray([constraint_violation(problem, x) for x in X_all], dtype=float)
     result.exec_time = time.perf_counter() - t0
     return problem, result
 
