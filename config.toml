@@ -1,0 +1,99 @@
+# ============================================================
+# Global project paths and settings
+# ============================================================
+
+# Update these directory names for the different commmands to write data and results
+# for each mode to separate folders.
+# Otherwise, results may be overwritten when running different modes.
+# Example, for running let's say kinopt in local mode:
+# Command - python phoskintime kinopt --mode local
+# Directories can be named accordingly, e.g., results_kinopt_local
+# Updating both, results_dir and logs_dir is recommended.
+
+[paths]
+data_dir      = "data"
+results_dir   = "results_test"
+logs_dir      = "results_test/logs"
+ode_data_dir  = "data"
+
+# ============================================================
+# KINASE OPTIMIZATION (Kinase → Phosphosite)
+# Used by:
+#   - kinopt.local.config.constants
+#   - kinopt.evol.config.constants
+# ============================================================
+
+[kinopt]
+
+# --------------------
+# Input files (relative to data_dir)
+# --------------------
+input1 = "input1.csv"   # kinase / protein abundance
+input2 = "input2.csv"   # phosphosite data
+
+# --------------------
+# Output
+# --------------------
+out_file = "kinopt_results.xlsx"
+
+# --------------------
+# Time grid (minutes)
+# --------------------
+time_points = [
+  0.0, 0.5, 0.75, 1.0,
+  2.0, 4.0, 8.0, 16.0,
+  30.0, 60.0, 120.0,
+  240.0, 480.0, 960.0
+]
+
+# --------------------
+# Default optimization parameters
+# --------------------
+lower_bound = -4.0
+upper_bound =  4.0
+
+# Loss types (string, matches kinopt code)
+# base | weighted | softl1 | cauchy | arctan
+loss_type = "weighted"
+
+# Estimate missing kinase–psite pairs?
+estimate_missing_kinases = true
+
+# Scaling options:
+# min_max | log | temporal | segmented | slope | cumulative | none
+scaling_method = "none"
+
+# Used for temporal scaling
+split_point = 9
+
+# Used for segmented scaling
+segment_points = [0, 3, 6, 9, 14]
+
+# Optimization method (local)
+# slsqp | trust-constr
+method = "slsqp"
+
+
+# --------------------
+# Mode-specific overrides
+# --------------------
+
+[kinopt.modes.local]
+# Trust the defaults; override if needed
+method = "slsqp"
+
+[kinopt.modes.evol]
+# Narrower bounds for global search
+lower_bound = -4.0
+upper_bound =  4.0
+
+# Loss choices for evol
+# base | autocorrelation | huber | mape | weighted
+loss_type = "base"
+
+# Regularization (used only in evol)
+regularization = false
+
+# Evolutionary optimizer backend
+# DE | NSGA-II (string)
+method = "NSGA-II"

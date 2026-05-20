@@ -1,0 +1,59 @@
+
+# Ignore __pycache__ directories
+__pycache__/
+out/
+# Ignore .pyc files
+*.py[cod]
+
+ 
+/*.csv 
+/*.xlsx 
+.venv/
+
+# Ignore all bash scripts in the project root
+/*.sh
+
+# But keep the root __init__.py and __main__.py so the package remains valid
+!/__init__.py
+!/__main__.py
+
+# Ignore runtime logs
+logs/
+
+# Ignore tfopt and kinopt generated data
+/tfopt/data/
+/kinopt/data/
+
+# Ignore tfopt and kinopt result outputs
+/tfopt/results/
+/kinopt/results/
+/kinopt/julia_results/
+
+# Ignore all result directories
+/*results*/
+
+# Ignore any raw data directory
+/data/
+
+# Ignore raw processing inputs and any CSV outputs under processing
+/processing/raw/
+/processing/*.csv
+
+# Ignore Python bytecode caches
+__pycache__/
+
+# Ignore network definitions or outputs
+/network/
+
+# Ignore mapping files
+/mapping/
+
+# Ignore any lock files
+#*.lock
+
+# Ignore any environment files
+*.env
+
+# Ignore any dist files - wheels
+/dist/
+.idea/
