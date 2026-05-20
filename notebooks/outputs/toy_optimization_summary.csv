@@ -1,0 +1,2 @@
+objective,success,status,iterations,constraint_violation,message
+3.903221120672049e-05,False,1,300,4.886386739854996e-15,JAXopt OptStep completed; success=False; converged=False; feasible=True; final_error=0.0180763

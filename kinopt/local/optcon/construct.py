@@ -2,6 +2,7 @@ import csv
 from collections import defaultdict
 
 import numpy as np
+import jax.numpy as jnp
 from scipy.optimize import LinearConstraint
 from scipy.sparse import csr_matrix
 from typing import Tuple
@@ -275,7 +276,7 @@ def _eq_constraint(s, c):
         Returns:
             float: Computed equality constraint value
         """
-        return np.sum(p[s: s + c]) - 1
+        return jnp.sum(p[s: s + c]) - 1
 
     return f
 
