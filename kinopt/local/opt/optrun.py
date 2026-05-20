@@ -16,6 +16,7 @@ OPT_SUCCESS_TOL = 1e-4
 MAXITER = 200000
 PENALTY_WEIGHT = 1e4
 
+
 def run_optimization(obj_fun, params_initial, opt_method, bounds, constraints):
     """
     Run optimization using the specified method.
@@ -202,11 +203,11 @@ def run_optimization(obj_fun, params_initial, opt_method, bounds, constraints):
     constr_violation = float(_constraint_penalty_numpy(x_opt))
 
     converged = (
-        np.isfinite(out.fun)
-        and (
-            np.isfinite(final_error)
-            and final_error <= OPT_SUCCESS_TOL
-        )
+            np.isfinite(out.fun)
+            and (
+                    np.isfinite(final_error)
+                    and final_error <= OPT_SUCCESS_TOL
+            )
     )
 
     feasible = constr_violation <= CONSTRAINT_TOL

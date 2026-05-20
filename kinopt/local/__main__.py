@@ -83,7 +83,6 @@ def main():
         loss_type=loss_type
     )
 
-
     # Deprecated single start
     # result, optimized_params = run_optimization(obj_fun, params_initial, opt_method, bounds, constraints)
 

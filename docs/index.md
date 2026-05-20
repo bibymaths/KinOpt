@@ -3,6 +3,9 @@ hide:
   - toc
 ---
 
+<img class="only-light hero-image" src="assets/images/16_9/light.png" alt="KinOpt overview - light mode">
+<img class="only-dark hero-image" src="assets/images/16_9/dark.png" alt="KinOpt overview - dark mode">
+
 # KinOpt Documentation
 
 KinOpt estimates cumulative kinase effects on substrate phosphorylation from time-series phosphoproteomics data. This

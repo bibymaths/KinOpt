@@ -2,33 +2,41 @@
 
 This reference only documents importable modules and packages that exist in this repository.
 
-## KinOpt Package
+## Optimization
 
-::: kinopt
+::: kinopt.local.config.constants
 
-## Local Optimization
+::: kinopt.local.config.logconf
 
-::: kinopt.local
+::: kinopt.local.exporter.plotout 
 
-## Evolutionary Optimization
+::: kinopt.local.exporter.sheetutils
 
-::: kinopt.evol
+::: kinopt.local.objfn.minfn 
+
+::: kinopt.local.opt.optrun
+
+::: kinopt.local.optcon.construct
+
+::: kinopt.local.utils.iodata
+
+::: kinopt.local.utils.params
 
 ## Fit Analysis
 
-::: kinopt.fitanalysis
+::: kinopt.fitanalysis.helpers.postfit
 
 ## Optimality and KKT Utilities
 
-::: kinopt.optimality
+::: kinopt.optimality.KKT
 
 ## Data Processing
 
-::: processing
+::: processing.cleanup
+
+::: processing.map
 
 ## Runtime Configuration
-
-::: config
 
 ::: config.cli
 

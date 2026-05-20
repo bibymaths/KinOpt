@@ -32,7 +32,6 @@ def extract_parameters(P_initial, gene_kinase_counts, total_alpha, unique_kinase
 def compute_metrics(optimized_params, P_init_dense, t_max, gene_alpha_starts, gene_kinase_counts,
                     gene_kinase_idx, total_alpha, kinase_beta_starts, kinase_beta_counts,
                     K_data, K_indices, K_indptr):
-
     P_est = estimated_series(
         optimized_params, t_max, P_init_dense.shape[0],
         gene_alpha_starts, gene_kinase_counts, gene_kinase_idx,
