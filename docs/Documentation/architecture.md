@@ -31,8 +31,8 @@ flowchart TD
     end
 
     subgraph opt ["kinopt/"]
-        D["local/\nSciPy-based constrained optimization"]
-        E["evol/\npymoo-based evolutionary optimization"]
+        D["local/\nJAXopt-based constrained optimization"]
+        E["evol/\nEvolutionary optimization (QDax migration target)"]
         F["fitanalysis/\npost-fit analysis helpers"]
         G["optimality/\nKKT and feasibility diagnostics"]
     end

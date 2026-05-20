@@ -18,6 +18,9 @@ scipy = "*"
 scikit-learn = "*"
 statsmodels = "*"
 numba = "*"
+jax = "*"
+jaxlib = "*"
+jaxopt = "*"
 
 # Plotting, visualization, and file I/O
 matplotlib = "*"
@@ -51,6 +54,7 @@ git-cliff = ">=2.13.1,<3"
 [pypi-dependencies]
 # Not reliably available as a current conda package across all target platforms.
 py2cytoscape = "*"
+qdax = "*"
 
 [feature.dev.dependencies]
 pytest = "*"

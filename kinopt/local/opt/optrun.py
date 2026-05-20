@@ -1,11 +1,15 @@
-from scipy.optimize import minimize
 import time
 import numpy as np
+import jax
+import jax.numpy as jnp
+from jaxopt import LBFGS, ProjectedGradient
+from jaxopt.projection import projection_box, projection_non_negative
 from dataclasses import dataclass
 from joblib import Parallel, delayed
 from kinopt.local.config.logconf import setup_logger
 
 logger = setup_logger()
+jax.config.update("jax_enable_x64", True)
 
 def run_optimization(obj_fun, params_initial, opt_method, bounds, constraints):
     """
@@ -22,10 +26,66 @@ def run_optimization(obj_fun, params_initial, opt_method, bounds, constraints):
         result: Result of the optimization.
         optimized_params: Optimized parameters.
     """
-    result = minimize(obj_fun, params_initial, method=opt_method,
-                      bounds=bounds, constraints=constraints,
-                      options={'maxiter': 20000, 'verbose': 3} if opt_method == "trust-constr" else {'maxiter': 20000})
-    return result, result.x
+    method = str(opt_method).strip().lower()
+    x0 = jnp.asarray(params_initial, dtype=jnp.float64)
+    lb = jnp.asarray([b[0] for b in bounds], dtype=jnp.float64)
+    ub = jnp.asarray([b[1] for b in bounds], dtype=jnp.float64)
+
+    def loss(x):
+        # Keep JAX tracers alive for gradient-based solvers.
+        return jnp.asarray(obj_fun(x), dtype=jnp.float64)
+
+    def _constraint_penalty(x):
+        if not constraints:
+            return jnp.array(0.0, dtype=jnp.float64)
+        penalty = jnp.array(0.0, dtype=jnp.float64)
+        for c in constraints:
+            ctype = c.get("type", "eq") if isinstance(c, dict) else "eq"
+            cfun = c.get("fun") if isinstance(c, dict) else None
+            if cfun is None:
+                continue
+            val = jnp.asarray(cfun(np.asarray(x, dtype=np.float64)), dtype=jnp.float64)
+            if ctype == "eq":
+                penalty = penalty + jnp.sum(jnp.square(val))
+            elif ctype == "ineq":
+                penalty = penalty + jnp.sum(jnp.square(jnp.minimum(val, 0.0)))
+            else:
+                raise ValueError(f"Unsupported constraint type: {ctype}")
+        return penalty
+
+    def penalized_loss(x):
+        return loss(x) + 1e4 * _constraint_penalty(x)
+
+    result = None
+    if method in {"l-bfgs-b", "lbfgs", "slsqp", "trust-constr", "trust_constr"}:
+        # Map legacy local solver names onto JAXopt bounded projected gradient.
+        pg = ProjectedGradient(fun=penalized_loss, projection=projection_box, maxiter=20000)
+        result = pg.run(x0, hyperparams_proj=(lb, ub))
+        x_opt = np.asarray(result.params, dtype=float)
+    elif method in {"non-negative", "nonnegative"}:
+        pg = ProjectedGradient(fun=penalized_loss, projection=projection_non_negative, maxiter=20000)
+        result = pg.run(x0)
+        x_opt = np.asarray(result.params, dtype=float)
+    elif method in {"unconstrained", "lbfgs-unconstrained"}:
+        solver = LBFGS(fun=penalized_loss, maxiter=20000)
+        result = solver.run(x0)
+        x_opt = np.asarray(result.params, dtype=float)
+    else:
+        raise ValueError(
+            f"Unsupported local solver '{opt_method}'. "
+            "Supported mappings: SLSQP/L-BFGS-B/trust-constr -> ProjectedGradient(box), "
+            "non-negative -> ProjectedGradient(non-negative), unconstrained -> LBFGS."
+        )
+
+    class JaxoptResult:
+        pass
+    out = JaxoptResult()
+    out.x = x_opt
+    out.fun = float(obj_fun(x_opt))
+    out.success = True
+    out.constr_violation = float(_constraint_penalty(jnp.asarray(x_opt, dtype=jnp.float64)))
+    out.jaxopt_state = result.state if hasattr(result, "state") else None
+    return out, out.x
 
 
 @dataclass

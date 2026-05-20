@@ -1,6 +1,5 @@
 import numpy as np
 from numba import njit
-from pymoo.core.problem import ElementwiseProblem
 from kinopt.evol.config import include_regularization, lb, ub, loss_type
 from kinopt.evol.optcon import n, P_initial_array
 
@@ -120,7 +119,7 @@ def _mse_sse_numba(P_obs, P_pred, n):
     return err / n
 
 
-class PhosphorylationOptimizationProblem(ElementwiseProblem):
+class PhosphorylationOptimizationProblem:
     """
     Multi-objective optimization:
       F[0] = main loss (error)
@@ -166,15 +165,11 @@ class PhosphorylationOptimizationProblem(ElementwiseProblem):
         self._beta_counts_arr = beta_counts_arr
         self.num_beta = int(np.sum(beta_counts_arr))
 
-        # Define pymoo problem
-        super().__init__(
-            n_var=self.num_alpha + self.num_beta,
-            n_obj=3,
-            n_ieq_constr=0,
-            xl=np.concatenate([np.zeros(self.num_alpha), np.full(self.num_beta, lb)]),
-            xu=np.concatenate([np.ones(self.num_alpha), np.full(self.num_beta, ub)]),
-            **kwargs
-        )
+        self.n_var = self.num_alpha + self.num_beta
+        self.n_obj = 3
+        self.n_ieq_constr = 0
+        self.xl = np.concatenate([np.zeros(self.num_alpha), np.full(self.num_beta, lb)])
+        self.xu = np.concatenate([np.ones(self.num_alpha), np.full(self.num_beta, ub)])
 
         # ----------------------------
         # Precompute alpha block starts
@@ -247,6 +242,10 @@ class PhosphorylationOptimizationProblem(ElementwiseProblem):
         self._a_idx = np.asarray(a_list, dtype=np.int64)
         self._b_idx = np.asarray(b_list, dtype=np.int64)
         self._k_row_idx = np.asarray(krow_list, dtype=np.int64)
+
+    def bounds(self):
+        """Return lower and upper bounds as NumPy arrays for downstream analysis."""
+        return np.asarray(self.xl, dtype=np.float64), np.asarray(self.xu, dtype=np.float64)
 
     def _evaluate(self, x, out, *args, **kwargs):
         """

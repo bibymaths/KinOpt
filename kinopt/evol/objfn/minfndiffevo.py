@@ -1,5 +1,4 @@
 import numpy as np
-from pymoo.core.problem import ElementwiseProblem
 
 from kinopt.evol.config import include_regularization, lb, ub, loss_type
 from kinopt.evol.optcon import n
@@ -428,7 +427,7 @@ def _residuals_jit(P_obs, P_est):
 # -----------------------------
 # 4) The refactored class
 # -----------------------------
-class PhosphorylationOptimizationProblem(ElementwiseProblem):
+class PhosphorylationOptimizationProblem:
     """
     Single-objective constrained optimization problem for phosphorylation dynamics (Numba-accelerated).
 
@@ -503,14 +502,11 @@ class PhosphorylationOptimizationProblem(ElementwiseProblem):
         xl = np.concatenate([np.zeros(self.num_alpha), np.full(self.num_beta, lb)], axis=0)
         xu = np.concatenate([np.ones(self.num_alpha),  np.full(self.num_beta, ub)], axis=0)
 
-        super().__init__(
-            n_var=self.num_alpha + self.num_beta,
-            n_obj=1,
-            n_ieq_constr=n_ieq,
-            xl=xl,
-            xu=xu,
-            **kwargs
-        )
+        self.n_var = self.num_alpha + self.num_beta
+        self.n_obj = 1
+        self.n_ieq_constr = n_ieq
+        self.xl = xl
+        self.xu = xu
 
         # freeze config into numba-friendly scalars
         self.loss_id = int(_LOSS_MAP.get(loss_type, 0))
