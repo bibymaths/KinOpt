@@ -11,6 +11,8 @@ This changelog is generated from the Git history using `git-cliff`.
 ### Added
 
 
+- Add CHANGELOG.md and git-cliff configuration for automated changelog generation
+
 - Add AGENTS.md for Codex
 
 - Initialize repository structure

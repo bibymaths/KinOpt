@@ -36,7 +36,7 @@ theme:
 nav:
   - Home: index.md
   - Reference: reference.md
-  - Changelog: Documentation/CHANGELOG.md
+  - Changelog: CHANGELOG.md
   - Documentation:
       - Architecture & Data Flow: Documentation/architecture.md
       - Configuration Reference: Documentation/configuration.md
