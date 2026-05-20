@@ -243,6 +243,10 @@ class PhosphorylationOptimizationProblem:
         self._b_idx = np.asarray(b_list, dtype=np.int64)
         self._k_row_idx = np.asarray(krow_list, dtype=np.int64)
 
+    def bounds(self):
+        """Return lower and upper bounds as NumPy arrays for downstream analysis."""
+        return np.asarray(self.xl, dtype=np.float64), np.asarray(self.xu, dtype=np.float64)
+
     def _evaluate(self, x, out, *args, **kwargs):
         """
         Evaluates the multi-objective function for the given parameter vector.

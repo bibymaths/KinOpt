@@ -57,6 +57,28 @@ def _evaluate_problem(problem, x):
     return np.asarray(out["F"], dtype=np.float64)
 
 
+def _select_next_population(X, F, pop_size):
+    """Elitist selection with feasibility-first ordering for constraint objectives."""
+    loss = F[:, 0]
+    cv1 = np.abs(F[:, 1]) if F.shape[1] > 1 else np.zeros_like(loss)
+    cv2 = np.abs(F[:, 2]) if F.shape[1] > 2 else np.zeros_like(loss)
+    cv = cv1 + cv2
+    order = np.lexsort((loss, cv))
+    sel = order[:pop_size]
+    return X[sel], F[sel]
+
+
+def _evolve_population(rng, X, xl, xu):
+    n, d = X.shape
+    parents_a = X[rng.integers(0, n, size=n)]
+    parents_b = X[rng.integers(0, n, size=n)]
+    mix = rng.random((n, 1))
+    children = mix * parents_a + (1.0 - mix) * parents_b
+    mutation = rng.normal(0.0, 0.05, size=(n, d)) * (xu - xl)
+    children = np.clip(children + mutation, xl, xu)
+    return children
+
+
 def run_optimization(P_initial, P_initial_array, K_index, K_array, gene_psite_counts, beta_counts, PhosphorylationOptimizationProblem):
     problem = PhosphorylationOptimizationProblem(
         P_initial=P_initial,
@@ -81,25 +103,27 @@ def run_optimization(P_initial, P_initial_array, K_index, K_array, gene_psite_co
     xl = jnp.asarray(problem.xl, dtype=jnp.float64)
     xu = jnp.asarray(problem.xu, dtype=jnp.float64)
 
-    pop = []
     history = []
     t0 = time.perf_counter()
+    X = rng.uniform(np.asarray(xl), np.asarray(xu), size=(pop_size, problem.n_var))
+    F = np.asarray([_evaluate_problem(problem, x) for x in X], dtype=float)
     for _ in range(n_gen):
-        X = rng.uniform(np.asarray(xl), np.asarray(xu), size=(pop_size, problem.n_var))
-        F = np.asarray([_evaluate_problem(problem, x) for x in X], dtype=float)
+        children = _evolve_population(rng, X, np.asarray(xl), np.asarray(xu))
+        F_children = np.asarray([_evaluate_problem(problem, x) for x in children], dtype=float)
+        X_comb = np.vstack([X, children])
+        F_comb = np.vstack([F, F_children])
+        X, F = _select_next_population(X_comb, F_comb, pop_size)
         history.append(HistoryEntry(F))
-        pop = [Individual(x, f) for x, f in zip(X, F)]
 
+    pop = [Individual(x, f) for x, f in zip(X, F)]
     F_all = np.asarray([ind.F for ind in pop], dtype=float)
     X_all = np.asarray([ind.X for ind in pop], dtype=float)
-    fitnesses = -F_all  # QDax maximization semantics
-    best_idx = int(np.argmax(fitnesses[:, 0]))
 
     result = QDaxResult()
     result.pop = pop
     result.history = history
     result.F = F_all
-    result.X = X_all[best_idx]
+    result.X = X_all
     result.exec_time = time.perf_counter() - t0
     return problem, result
 

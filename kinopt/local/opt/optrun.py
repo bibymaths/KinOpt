@@ -32,20 +32,42 @@ def run_optimization(obj_fun, params_initial, opt_method, bounds, constraints):
     ub = jnp.asarray([b[1] for b in bounds], dtype=jnp.float64)
 
     def loss(x):
-        return jnp.asarray(obj_fun(np.asarray(x, dtype=np.float64)), dtype=jnp.float64)
+        # Keep JAX tracers alive for gradient-based solvers.
+        return jnp.asarray(obj_fun(x), dtype=jnp.float64)
+
+    def _constraint_penalty(x):
+        if not constraints:
+            return jnp.array(0.0, dtype=jnp.float64)
+        penalty = jnp.array(0.0, dtype=jnp.float64)
+        for c in constraints:
+            ctype = c.get("type", "eq") if isinstance(c, dict) else "eq"
+            cfun = c.get("fun") if isinstance(c, dict) else None
+            if cfun is None:
+                continue
+            val = jnp.asarray(cfun(np.asarray(x, dtype=np.float64)), dtype=jnp.float64)
+            if ctype == "eq":
+                penalty = penalty + jnp.sum(jnp.square(val))
+            elif ctype == "ineq":
+                penalty = penalty + jnp.sum(jnp.square(jnp.minimum(val, 0.0)))
+            else:
+                raise ValueError(f"Unsupported constraint type: {ctype}")
+        return penalty
+
+    def penalized_loss(x):
+        return loss(x) + 1e4 * _constraint_penalty(x)
 
     result = None
     if method in {"l-bfgs-b", "lbfgs", "slsqp", "trust-constr", "trust_constr"}:
         # Map legacy local solver names onto JAXopt bounded projected gradient.
-        pg = ProjectedGradient(fun=loss, projection=projection_box, maxiter=20000)
+        pg = ProjectedGradient(fun=penalized_loss, projection=projection_box, maxiter=20000)
         result = pg.run(x0, hyperparams_proj=(lb, ub))
         x_opt = np.asarray(result.params, dtype=float)
     elif method in {"non-negative", "nonnegative"}:
-        pg = ProjectedGradient(fun=loss, projection=projection_non_negative, maxiter=20000)
+        pg = ProjectedGradient(fun=penalized_loss, projection=projection_non_negative, maxiter=20000)
         result = pg.run(x0)
         x_opt = np.asarray(result.params, dtype=float)
     elif method in {"unconstrained", "lbfgs-unconstrained"}:
-        solver = LBFGS(fun=loss, maxiter=20000)
+        solver = LBFGS(fun=penalized_loss, maxiter=20000)
         result = solver.run(x0)
         x_opt = np.asarray(result.params, dtype=float)
     else:
@@ -61,7 +83,7 @@ def run_optimization(obj_fun, params_initial, opt_method, bounds, constraints):
     out.x = x_opt
     out.fun = float(obj_fun(x_opt))
     out.success = True
-    out.constr_violation = 0.0
+    out.constr_violation = float(_constraint_penalty(jnp.asarray(x_opt, dtype=jnp.float64)))
     out.jaxopt_state = result.state if hasattr(result, "state") else None
     return out, out.x
 
