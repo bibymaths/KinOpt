@@ -1,0 +1,147 @@
+# git-cliff configuration for KinOpt
+# Generates CHANGELOG.md from the existing non-conventional + semi-conventional commit history.
+
+[changelog]
+header = """
+# Changelog
+
+All notable changes to **KinOpt** are documented here.
+
+This changelog is generated from the Git history using `git-cliff`.
+
+"""
+
+body = """
+{% if version %}\
+## [{{ version | trim_start_matches(pat="v") }}] - {{ timestamp | date(format="%Y-%m-%d") }}
+{% else %}\
+## [Unreleased]
+{% endif %}
+
+{% for group, commits in commits | group_by(attribute="group") %}
+### {{ group | upper_first }}
+
+{% for commit in commits %}
+- {{ commit.message | upper_first }}{% if commit.scope %} _(scope: {{ commit.scope }}){% endif %}
+{% endfor %}
+
+{% endfor %}
+"""
+
+trim = true
+
+footer = """
+"""
+
+[git]
+# Your repo history is not strictly Conventional Commits, so keep this false-friendly.
+conventional_commits = false
+filter_unconventional = false
+split_commits = false
+protect_breaking_commits = true
+filter_commits = false
+topo_order = false
+sort_commits = "newest"
+tag_pattern = "v[0-9].*"
+skip_tags = ""
+ignore_tags = ""
+
+# Preprocessors clean noisy/generated commit messages before grouping.
+# git-cliff supports regex-based commit preprocessing and parser grouping. :contentReference[oaicite:0]{index=0}
+commit_preprocessors = [
+  # Remove GitHub issue mirror prefix like:
+  # [bibymaths/phoskintime#43] Migrate global_model...
+  { pattern = "^\\[bibymaths/phoskintime#[0-9]+\\]\\s*", replace = "" },
+
+  # Normalize common typo/case variants.
+  { pattern = "^Populate with repo files:?", replace = "Initialize repository structure" },
+]
+
+# Commit grouping tuned to your KinOpt history.
+commit_parsers = [
+  # Breaking / removals
+  { message = "^Remove evolutionary optimization submodule", group = "Breaking Changes" },
+  { message = "^Remove ", group = "Removed" },
+
+  # Optimization / scientific modeling
+  { message = ".*optimization.*", group = "Optimization" },
+  { message = ".*optimizer.*", group = "Optimization" },
+  { message = ".*NSGA.*", group = "Optimization" },
+  { message = ".*UNSGA.*", group = "Optimization" },
+  { message = ".*DE.*", group = "Optimization" },
+  { message = ".*GA.*", group = "Optimization" },
+  { message = ".*JAXopt.*", group = "Optimization" },
+  { message = ".*QDax.*", group = "Optimization" },
+  { message = ".*constraints.*", group = "Optimization" },
+  { message = ".*constraint.*", group = "Optimization" },
+  { message = ".*KKT.*", group = "Optimization" },
+  { message = ".*Numba.*", group = "Performance" },
+
+  # Bug fixes / regressions
+  { message = "^Fix ", group = "Bug Fixes" },
+  { message = ".*regression.*", group = "Bug Fixes" },
+  { message = ".*audit findings.*", group = "Bug Fixes" },
+
+  # Features / additions
+  { message = "^Add ", group = "Added" },
+  { message = "^Populate ", group = "Added" },
+  { message = "^Initialize ", group = "Added" },
+
+  # Refactors and migrations
+  { message = "^Refactor ", group = "Refactoring" },
+  { message = "^Move ", group = "Refactoring" },
+  { message = "^Migrate ", group = "Refactoring" },
+  { message = ".*namespace.*", group = "Refactoring" },
+  { message = ".*imports.*", group = "Refactoring" },
+  { message = ".*paths.*", group = "Refactoring" },
+
+  # Documentation
+  { message = "^Enhance documentation", group = "Documentation" },
+  { message = "^Update README", group = "Documentation" },
+  { message = ".*documentation.*", group = "Documentation" },
+  { message = ".*docstrings.*", group = "Documentation" },
+  { message = ".*README.*", group = "Documentation" },
+  { message = ".*PYPI_README.*", group = "Documentation" },
+  { message = ".*changelog.*", group = "Documentation" },
+
+  # Packaging / config / CI
+  { message = ".*packaging.*", group = "Packaging" },
+  { message = ".*config_loader.*", group = "Configuration" },
+  { message = ".*configuration.*", group = "Configuration" },
+  { message = ".*config.*", group = "Configuration" },
+  { message = ".*CLI.*", group = "CLI" },
+  { message = ".*Docker.*", group = "Packaging" },
+  { message = ".*Project.toml.*", group = "Packaging" },
+  { message = ".*AGENTS.md.*", group = "Development Workflow" },
+  { message = ".*Codex.*", group = "Development Workflow" },
+
+  # Formatting / cleanup
+  { message = "^Clean up formatting", group = "Maintenance" },
+  { message = "^Format ", group = "Maintenance" },
+  { message = ".*formatting.*", group = "Maintenance" },
+  { message = ".*clean up.*", group = "Maintenance" },
+  { message = ".*unused.*", group = "Maintenance" },
+
+  # Julia/Powell historical work
+  { message = ".*powell.*", group = "Historical Julia/Powell Workflow" },
+  { message = ".*Julia.*", group = "Historical Julia/Powell Workflow" },
+  { message = ".*threading.*", group = "Historical Julia/Powell Workflow" },
+
+  # Merge commits
+  { message = "^Merge pull request", group = "Merged Pull Requests" },
+  { message = "^Merge branch", skip = true },
+
+  # Fallback
+  { message = ".*", group = "Other Changes" },
+]
+
+# Turn GitHub issue/PR references into links.
+link_parsers = [
+  { pattern = "#([0-9]+)", href = "https://github.com/bibymaths/KinOpt/issues/$1" },
+  { pattern = "bibymaths/phoskintime#([0-9]+)", href = "https://github.com/bibymaths/phoskintime/issues/$1" },
+]
+
+[bump]
+features_always_bump_minor = true
+breaking_always_bump_major = true
+initial_tag = "v0.9.0"
