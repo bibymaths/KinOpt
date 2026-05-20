@@ -44,7 +44,7 @@ kinopt/
 
 - Objective-function code in `objfn`.
 - Constraint and input construction helpers in `optcon`.
-- SciPy-based optimization routines in `opt`.
+- JAX/JAXopt-based local optimization routines in `opt`.
 - Export helpers in `exporter`.
 - Data and parameter utilities in `utils`.
 
@@ -68,7 +68,7 @@ PYTHONPATH=. python -m kinopt.local
 
 - Evolutionary objective functions in `objfn`.
 - Constraint and input construction helpers in `optcon`.
-- pymoo integration in `opt`.
+- QDax-based evolutionary optimization routines in `opt` (NSGA2/SPEA2).
 - Export helpers in `exporter`.
 - Data and parameter utilities in `utils`.
 

@@ -39,8 +39,8 @@ present in this checkout.
 
 The `kinopt` package contains the optimization code for estimating kinase effects on phosphorylation trajectories.
 
-- `kinopt.local` runs constrained local optimization using SciPy-based solvers.
-- `kinopt.evol` runs population-based evolutionary optimization with pymoo.
+- `kinopt.local` runs constrained local optimization with JAX/JAXopt-based solver mapping.
+- `kinopt.evol` runs population-based evolutionary optimization with QDax NSGA2/SPEA2.
 - `kinopt.fitanalysis` contains post-fit analysis helpers.
 - `kinopt.optimality` contains KKT, feasibility, and diagnostic utilities.
 

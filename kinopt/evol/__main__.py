@@ -7,7 +7,10 @@ from kinopt.evol.exporter.sheetutils import output_results
 from kinopt.evol.objfn import estimated_series, residuals
 from kinopt.evol.optcon.construct import check_kinases
 from kinopt.fitanalysis import optimization_performance
-from common.utils import latexit
+try:
+    from common.utils import latexit
+except ImportError:  # pragma: no cover - optional legacy utility
+    latexit = None
 
 if METHOD == "DE":
     from kinopt.evol.objfn.minfndiffevo import PhosphorylationOptimizationProblem
@@ -90,7 +93,8 @@ def main():
     optimization_performance()
 
     # LateX the results
-    latexit.main(OUT_DIR)
+    if latexit is not None:
+        latexit.main(OUT_DIR)
 
     # Organize the output files.
     organize_output_files(OUT_DIR)

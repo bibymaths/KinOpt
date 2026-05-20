@@ -9,7 +9,6 @@ mpl.use("Agg")
 
 from matplotlib.animation import PillowWriter
 from matplotlib.animation import FuncAnimation
-from pymoo.visualization.radar import Radar
 from kinopt.evol.config.constants import OUT_DIR, TIME_POINTS
 
 def plot_residuals_for_gene(gene, gene_data):
@@ -250,10 +249,20 @@ def opt_analyze_nsga(problem, result, F, pairs, approx_ideal,
     plt.savefig(f"{OUT_DIR}/igd_convergence.png", dpi=300)
     plt.close()
 
-    plot = Radar(bounds=[approx_ideal, approx_nadir], normalize_each_objective=True, tight_layout=True)
-    plot.add(best_objectives)
-    plot.show()
-    plot.save(f"{OUT_DIR}/radar_plot.png", dpi=300)
+    labels = ["F0", "F1", "F2"]
+    angles = np.linspace(0, 2 * np.pi, len(labels), endpoint=False)
+    values = np.asarray(best_objectives[:3], dtype=float)
+    values = np.concatenate([values, values[:1]])
+    angles = np.concatenate([angles, angles[:1]])
+    fig = plt.figure(figsize=(8, 8))
+    ax = fig.add_subplot(111, polar=True)
+    ax.plot(angles, values, color="black")
+    ax.fill(angles, values, alpha=0.2, color="gray")
+    ax.set_xticks(angles[:-1])
+    ax.set_xticklabels(labels)
+    plt.tight_layout()
+    plt.savefig(f"{OUT_DIR}/radar_plot.png", dpi=300)
+    plt.close()
 
     # Get min and max values for each objective across all generations
     all_f = np.vstack([algo.opt.get("F") for algo in hist])  # Combine all generations
