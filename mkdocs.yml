@@ -53,7 +53,11 @@ markdown_extensions:
   - pymdownx.arithmatex:
       inline_syntax: ["$", "$"]
       block_syntax: ["$$", "$$"]
-  - pymdownx.superfences
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
   - pymdownx.highlight
   - pymdownx.extra
   - attr_list
@@ -68,6 +72,8 @@ extra_javascript:
   - https://cdn.jsdelivr.net/npm/katex@0.16.0/dist/katex.min.js
   - https://cdn.jsdelivr.net/npm/katex@0.16.0/dist/contrib/auto-render.min.js
   - js/katex-setup.js
+  - https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js
+  - js/mermaid-setup.js
 
 plugins:
   - search

@@ -12,7 +12,7 @@ import seaborn as sns
 from sklearn.manifold import TSNE
 from sklearn.decomposition import PCA
 from sklearn.preprocessing import StandardScaler
-from kinopt.evol.config.constants import OUT_DIR
+from kinopt.local.config.constants import OUT_DIR
 matplotlib.use('Agg')
 
 def goodnessoffit(estimated, observed):
@@ -181,6 +181,19 @@ def reshape_alpha_beta(alpha_values, beta_values):
 
     return pd.concat([alpha_values_reshaped, beta_values_reshaped], ignore_index=True)
 
+def infer_parameter_type(x):
+    if not isinstance(x, str):
+        return "Unknown"
+
+    x = x.strip()
+
+    if x.startswith("α") or x.lower().startswith("alpha"):
+        return "Alpha"
+
+    if x.startswith("β") or x.lower().startswith("beta"):
+        return "Beta"
+
+    return "Unknown"
 
 # Function to perform PCA analysis
 def perform_pca(df):
@@ -202,7 +215,7 @@ def perform_pca(df):
 
     pca_df = pd.DataFrame(pca_result, columns=['PCA'])
     result_df = pd.concat([df[['Parameter']], pca_df], axis=1)
-    result_df['Type'] = result_df['Parameter'].apply(lambda x: 'Alpha' if x.startswith('α') else 'Beta')
+    result_df["Type"] = result_df["Parameter"].apply(infer_parameter_type)
     result_df['Gene_Psite'] = result_df['Parameter'].str.extract(r'α_(.*?)_|β_(.*)')[0].combine_first(
         result_df['Parameter'].str.extract(r'β_(.*?)_')[0]
     )
@@ -268,7 +281,7 @@ def perform_tsne(scaled_data, df):
 
     tsne_df = pd.DataFrame(tsne_result, columns=['tSNE'])
     tsne_result_df = pd.concat([df[['Parameter']], tsne_df], axis=1)
-    tsne_result_df['Type'] = tsne_result_df['Parameter'].apply(lambda x: 'Alpha' if x.startswith('α') else 'Beta')
+    tsne_result_df["Type"] = tsne_result_df["Parameter"].apply(infer_parameter_type)
     tsne_result_df['Gene_Psite'] = tsne_result_df['Parameter'].str.extract(r'α_(.*?)_|β_(.*)')[0].combine_first(
         tsne_result_df['Parameter'].str.extract(r'β_(.*?)_')[0]
     )

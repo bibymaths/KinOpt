@@ -34,14 +34,12 @@ Common fields include input file names, output file names, time points, paramete
 Mode-specific overrides can be placed under:
 
 - `[kinopt.modes.local]`
-- `[kinopt.modes.evol]`
 
 ### Module-Specific Constants
 
 The local and evolutionary packages also contain package-local constants and logging helpers:
 
 - `kinopt.local.config`
-- `kinopt.evol.config`
 
 These modules are part of the `kinopt` package and are documented through the package-level API reference.
 

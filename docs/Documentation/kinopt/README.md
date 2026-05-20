@@ -9,15 +9,6 @@ The `kinopt` package contains the kinase-phosphorylation optimization workflow.
 ```text
 kinopt/
 ├── __init__.py
-├── evol/
-│   ├── __init__.py
-│   ├── __main__.py
-│   ├── config/
-│   ├── exporter/
-│   ├── objfn/
-│   ├── opt/
-│   ├── optcon/
-│   └── utils/
 ├── fitanalysis/
 │   ├── __init__.py
 │   ├── __main__.py
@@ -58,30 +49,6 @@ or:
 
 ```bash
 PYTHONPATH=. python -m kinopt.local
-```
-
----
-
-## `kinopt.evol`
-
-`kinopt.evol` runs evolutionary optimization for the same KinOpt problem surface. It contains:
-
-- Evolutionary objective functions in `objfn`.
-- Constraint and input construction helpers in `optcon`.
-- QDax-based evolutionary optimization routines in `opt` (NSGA2/SPEA2).
-- Export helpers in `exporter`.
-- Data and parameter utilities in `utils`.
-
-Run it with:
-
-```bash
-pixi run kinopt-evol
-```
-
-or:
-
-```bash
-PYTHONPATH=. python -m kinopt.evol
 ```
 
 ---

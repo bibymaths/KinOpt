@@ -2,7 +2,7 @@ import time
 import numpy as np
 import jax
 import jax.numpy as jnp
-from jaxopt import LBFGS, ProjectedGradient
+from jaxopt import LBFGS, LBFGSB, ProjectedGradient
 from jaxopt.projection import projection_box, projection_non_negative
 from dataclasses import dataclass
 from joblib import Parallel, delayed
@@ -10,6 +10,11 @@ from kinopt.local.config.logconf import setup_logger
 
 logger = setup_logger()
 jax.config.update("jax_enable_x64", True)
+
+CONSTRAINT_TOL = 1e-8
+OPT_SUCCESS_TOL = 1e-4
+MAXITER = 200000
+PENALTY_WEIGHT = 1e4
 
 def run_optimization(obj_fun, params_initial, opt_method, bounds, constraints):
     """
@@ -33,58 +38,196 @@ def run_optimization(obj_fun, params_initial, opt_method, bounds, constraints):
 
     def loss(x):
         # Keep JAX tracers alive for gradient-based solvers.
+        # obj_fun must be JAX-compatible when called inside JAXopt.
         return jnp.asarray(obj_fun(x), dtype=jnp.float64)
 
-    def _constraint_penalty(x):
+    def _constraint_penalty_jax(x):
+        """
+        JAX-compatible quadratic penalty for scipy-style constraints.
+
+        Important:
+        Constraint functions must accept a JAX array and must not force
+        conversion to NumPy internally. If a constraint function is still
+        NumPy-only, it must be rewritten before it can be used by JAXopt.
+        """
         if not constraints:
             return jnp.array(0.0, dtype=jnp.float64)
+
         penalty = jnp.array(0.0, dtype=jnp.float64)
+
         for c in constraints:
             ctype = c.get("type", "eq") if isinstance(c, dict) else "eq"
             cfun = c.get("fun") if isinstance(c, dict) else None
+
             if cfun is None:
                 continue
-            val = jnp.asarray(cfun(np.asarray(x, dtype=np.float64)), dtype=jnp.float64)
+
+            try:
+                val = jnp.asarray(cfun(x), dtype=jnp.float64)
+            except Exception as exc:
+                raise TypeError(
+                    "A constraint function is not JAX-compatible. "
+                    "Rewrite constraint callables so they operate on jax.numpy arrays "
+                    "and do not call np.asarray/np.array on traced values."
+                ) from exc
+
             if ctype == "eq":
                 penalty = penalty + jnp.sum(jnp.square(val))
             elif ctype == "ineq":
+                # scipy-style inequality convention: fun(x) >= 0 is feasible.
                 penalty = penalty + jnp.sum(jnp.square(jnp.minimum(val, 0.0)))
             else:
                 raise ValueError(f"Unsupported constraint type: {ctype}")
+
+        return penalty
+
+    def _constraint_penalty_numpy(x):
+        """
+        Non-traced constraint penalty for final reporting only.
+        This path can tolerate NumPy-style constraint functions.
+        """
+        if not constraints:
+            return 0.0
+
+        x_np = np.asarray(x, dtype=np.float64)
+        penalty = 0.0
+
+        for c in constraints:
+            ctype = c.get("type", "eq") if isinstance(c, dict) else "eq"
+            cfun = c.get("fun") if isinstance(c, dict) else None
+
+            if cfun is None:
+                continue
+
+            val = np.asarray(cfun(x_np), dtype=np.float64)
+
+            if ctype == "eq":
+                penalty += float(np.sum(val * val))
+            elif ctype == "ineq":
+                penalty += float(np.sum(np.minimum(val, 0.0) ** 2))
+            else:
+                raise ValueError(f"Unsupported constraint type: {ctype}")
+
         return penalty
 
     def penalized_loss(x):
-        return loss(x) + 1e4 * _constraint_penalty(x)
+        return loss(x) + PENALTY_WEIGHT * _constraint_penalty_jax(x)
 
     result = None
-    if method in {"l-bfgs-b", "lbfgs", "slsqp", "trust-constr", "trust_constr"}:
-        # Map legacy local solver names onto JAXopt bounded projected gradient.
-        pg = ProjectedGradient(fun=penalized_loss, projection=projection_box, maxiter=20000)
+
+    if method in {"l-bfgs-b", "lbfgs-b", "lbfgsb"}:
+        # Closest JAXopt replacement for SciPy L-BFGS-B.
+        solver = LBFGSB(
+            fun=penalized_loss,
+            maxiter=MAXITER,
+            tol=OPT_SUCCESS_TOL,
+        )
+        result = solver.run(x0, bounds=(lb, ub))
+        x_opt = np.asarray(result.params, dtype=float)
+
+    elif method in {"slsqp", "trust-constr", "trust_constr"}:
+        # JAXopt does not provide a direct SLSQP/trust-constr equivalent.
+        # Use box-constrained LBFGSB with quadratic penalties for constraints.
+        # This is closer to smooth constrained optimization than plain projected gradient.
+        solver = LBFGSB(
+            fun=penalized_loss,
+            maxiter=MAXITER,
+            tol=OPT_SUCCESS_TOL,
+        )
+        result = solver.run(x0, bounds=(lb, ub))
+        x_opt = np.asarray(result.params, dtype=float)
+
+    elif method in {"projected-gradient", "projected_gradient"}:
+        # Keep projected gradient available explicitly, but do not use it as the default
+        # replacement for all legacy SciPy solvers.
+        pg = ProjectedGradient(
+            fun=penalized_loss,
+            projection=projection_box,
+            maxiter=MAXITER,
+            tol=OPT_SUCCESS_TOL,
+        )
         result = pg.run(x0, hyperparams_proj=(lb, ub))
         x_opt = np.asarray(result.params, dtype=float)
+
     elif method in {"non-negative", "nonnegative"}:
-        pg = ProjectedGradient(fun=penalized_loss, projection=projection_non_negative, maxiter=20000)
+        pg = ProjectedGradient(
+            fun=penalized_loss,
+            projection=projection_non_negative,
+            maxiter=MAXITER,
+            tol=OPT_SUCCESS_TOL,
+        )
         result = pg.run(x0)
         x_opt = np.asarray(result.params, dtype=float)
+
     elif method in {"unconstrained", "lbfgs-unconstrained"}:
-        solver = LBFGS(fun=penalized_loss, maxiter=20000)
+        solver = LBFGS(
+            fun=penalized_loss,
+            maxiter=MAXITER,
+            tol=OPT_SUCCESS_TOL,
+        )
         result = solver.run(x0)
         x_opt = np.asarray(result.params, dtype=float)
+
     else:
         raise ValueError(
             f"Unsupported local solver '{opt_method}'. "
-            "Supported mappings: SLSQP/L-BFGS-B/trust-constr -> ProjectedGradient(box), "
-            "non-negative -> ProjectedGradient(non-negative), unconstrained -> LBFGS."
+            "Supported: L-BFGS-B/lbfgsb, SLSQP/trust-constr via LBFGSB+penalty, "
+            "projected-gradient, non-negative, unconstrained."
         )
 
     class JaxoptResult:
         pass
+
     out = JaxoptResult()
     out.x = x_opt
     out.fun = float(obj_fun(x_opt))
     out.success = True
-    out.constr_violation = float(_constraint_penalty(jnp.asarray(x_opt, dtype=jnp.float64)))
-    out.jaxopt_state = result.state if hasattr(result, "state") else None
+
+    # SciPy OptimizeResult compatibility for downstream exporter code.
+    # sheetutils.output_results expects these attributes to exist.
+    state = result.state if hasattr(result, "state") else None
+    iter_num = getattr(state, "iter_num", None) if state is not None else None
+    error = getattr(state, "error", None) if state is not None else None
+
+    try:
+        nit = int(np.asarray(iter_num)) if iter_num is not None else 0
+    except Exception:
+        nit = 0
+
+    try:
+        final_error = float(np.asarray(error)) if error is not None else np.nan
+    except Exception:
+        final_error = np.nan
+
+    constr_violation = float(_constraint_penalty_numpy(x_opt))
+
+    converged = (
+        np.isfinite(out.fun)
+        and (
+            np.isfinite(final_error)
+            and final_error <= OPT_SUCCESS_TOL
+        )
+    )
+
+    feasible = constr_violation <= CONSTRAINT_TOL
+
+    out.success = bool(converged and feasible)
+    out.status = 0 if out.success else 1
+
+    out.message = (
+        f"JAXopt {type(result).__name__} completed; "
+        f"success={out.success}; "
+        f"converged={converged}; "
+        f"feasible={feasible}; "
+        f"final_error={final_error:.6g}" if np.isfinite(final_error)
+        else f"JAXopt {type(result).__name__} completed; final_error unavailable"
+    )
+
+    out.nit = nit
+    out.nfev = max(nit + 1, 1)
+    out.constr_violation = constr_violation
+    out.maxcv = constr_violation
+    out.jaxopt_state = state
     return out, out.x
 
 
@@ -217,7 +360,7 @@ def _run_one_start(start_id, seed, obj_fun, params_initial, opt_method, bounds, 
                    init_strategy="hybrid", jitter_scale=0.15):
     """
     Run a single optimization start.
-    
+
     Args:
         start_id: ID of the start.
         seed: Seed for random number generation.
@@ -308,14 +451,14 @@ def multistart_run_optimization(obj_fun, params_initial, opt_method, bounds, con
     def key(o: StartOutcome):
         # feasibility-first: smaller constraint violation preferred
         # if prefer_feasible, hard-prioritize feasible (cv <= 0 or very small)
-        feasible = (o.constr_violation <= 1e-12)
+        feasible = (o.constr_violation <= CONSTRAINT_TOL)
         if prefer_feasible:
             return (
-                0 if feasible else 1,           # feasible first
-                o.constr_violation,             # then smallest violation
-                o.fun,                          # then objective
-                0 if o.success else 1,          # then success
-                o.runtime_s                     # then runtime
+                0 if feasible else 1,  # feasible first
+                0 if o.success else 1,  # converged/successful first
+                o.constr_violation,  # then smallest violation
+                o.fun,  # then objective
+                o.runtime_s  # then runtime
             )
         return (o.fun, 0 if o.success else 1, o.constr_violation, o.runtime_s)
 
@@ -323,7 +466,7 @@ def multistart_run_optimization(obj_fun, params_initial, opt_method, bounds, con
 
     if logger:
         # brief summary
-        best_feas = best.constr_violation <= 1e-12
+        best_feas = best.constr_violation <= CONSTRAINT_TOL
         logger.info(
             f"[Multistart] Best start={best.start_id} seed={best.seed} "
             f"fun={best.fun:.6g} cv={best.constr_violation:.3g} "

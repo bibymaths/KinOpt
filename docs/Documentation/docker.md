@@ -46,15 +46,6 @@ docker run --rm \
   kinopt
 ```
 
-### Evolutionary Optimization
-
-```bash
-docker run --rm \
-  -v "$PWD/data:/app/data" \
-  -v "$PWD/results:/app/results" \
-  kinopt pixi run kinopt-evol
-```
-
 ### Fit Analysis
 
 ```bash

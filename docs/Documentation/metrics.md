@@ -6,8 +6,7 @@ KinOpt uses optimization loss values and post-fit diagnostics to evaluate kinase
 
 ## Optimization Losses
 
-The active loss configuration is controlled through the KinOpt configuration sections consumed by `kinopt.local` and
-`kinopt.evol`.
+The active loss configuration is controlled through the KinOpt configuration sections consumed by `kinopt.local`.
 
 Typical loss codes include:
 

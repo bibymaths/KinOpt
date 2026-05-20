@@ -2,8 +2,8 @@ import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 from pathlib import Path
-from kinopt.evol.config.constants import OUT_FILE, OUT_DIR
-from kinopt.evol.config.logconf import setup_logger
+from kinopt.local.config.constants import OUT_FILE, OUT_DIR
+from kinopt.local.config.logconf import setup_logger
 
 logger = setup_logger()
 

@@ -57,5 +57,4 @@ Useful integration tests should use small synthetic CSV files and assert concret
 
 - Run `processing.cleanup` on a minimal raw fixture.
 - Run `kinopt.local` with a small input table.
-- Run `kinopt.evol` with a tiny generation/population setting.
 - Run `kinopt.fitanalysis` or `kinopt.optimality` against generated result files.

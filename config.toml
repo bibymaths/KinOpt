@@ -71,29 +71,8 @@ segment_points = [0, 3, 6, 9, 14]
 
 # Optimization method (local)
 # slsqp | trust-constr
-method = "slsqp"
-
-
-# --------------------
-# Mode-specific overrides
-# --------------------
+method = "projected-gradient"
 
 [kinopt.modes.local]
 # Trust the defaults; override if needed
-method = "slsqp"
-
-[kinopt.modes.evol]
-# Narrower bounds for global search
-lower_bound = -4.0
-upper_bound =  4.0
-
-# Loss choices for evol
-# base | autocorrelation | huber | mape | weighted
-loss_type = "base"
-
-# Regularization (used only in evol)
-regularization = false
-
-# Evolutionary optimizer backend
-# DE | NSGA-II (string)
-method = "NSGA-II"
+method = "projected-gradient"

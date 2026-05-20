@@ -15,10 +15,6 @@ from kinopt.local.utils.params import compute_metrics, extract_parameters
 from kinopt.local.config.logconf import setup_logger
 from kinopt.optimality.KKT import post_optimization_results
 from kinopt.fitanalysis import optimization_performance
-try:
-    from common.utils import latexit
-except ImportError:  # pragma: no cover - optional legacy utility
-    latexit = None
 
 logger = setup_logger()
 
@@ -98,11 +94,11 @@ def main():
         opt_method=opt_method,
         bounds=bounds,
         constraints=constraints,
-        n_starts=64,  # adjust; 16–64 typical
+        n_starts=10,  # adjust; 16–64 typical
         n_jobs=-1,  # all cores
         base_seed=20260115,  # reproducible
         init_strategy="hybrid",
-        jitter_scale=0.10,  # conservative perturbation
+        jitter_scale=0.20,  # conservative perturbation
         prefer_feasible=True,
         logger=logger
     )
@@ -144,10 +140,6 @@ def main():
     # Analyze optimization performance.
     post_optimization_results()
     optimization_performance()
-
-    # LateX the results.
-    if latexit is not None:
-        latexit.main(OUT_DIR)
 
     # Organize output files and create a report.
     organize_output_files(OUT_DIR)

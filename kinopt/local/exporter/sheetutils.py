@@ -40,7 +40,7 @@ def output_results(P_initial, P_init_dense, P_estimated, residuals, alpha_values
     logger.info(f"Message: {result.message}")
     logger.info(f"Iterations: {result.nit}")
     logger.info(f"Function Evaluations: {result.nfev}")
-    logger.info(f"SSE: {result.fun:.2f}")
+    logger.info(f"Objective value: {result.fun:.6g}")
     logger.info("--- Error Metrics ---")
     logger.info(f"MSE: {mse:.2f}")
     logger.info(f"RMSE: {rmse:.2f}")
@@ -100,8 +100,6 @@ def output_results(P_initial, P_init_dense, P_estimated, residuals, alpha_values
         residuals_df = pd.DataFrame(residuals, columns=timepoints)
         residuals_df = pd.concat([residuals_keys_df, residuals_df], axis=1)
         residuals_df.to_excel(writer, sheet_name="Residuals", index=False)
-
-    logger.info(f"Optimization results saved for ODE modelling.")
 
 def export_params_npz(outcomes, path):
     """

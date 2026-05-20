@@ -11,7 +11,6 @@ workflow.
 |---|---|
 | `processing/` | Cleans input data and maps optimization results to network-oriented tables |
 | `kinopt/local/` | Runs constrained local kinase-phosphorylation optimization |
-| `kinopt/evol/` | Runs evolutionary kinase-phosphorylation optimization |
 | `kinopt/fitanalysis/` | Provides post-fit analysis helpers |
 | `kinopt/optimality/` | Provides KKT, feasibility, sensitivity, and reporting utilities |
 | `config/` | Provides CLI parsing and logging helpers |
@@ -26,35 +25,28 @@ flowchart TD
     A["Raw input CSV files"]
 
     subgraph prep ["processing/"]
-        B["cleanup.py\nclean and transform input tables"]
-        C["map.py\nmap optimization outputs to network tables"]
+        B["cleanup.py<br/>clean and transform input tables"]
+        C["map.py<br/>map optimization outputs to network tables"]
     end
 
     subgraph opt ["kinopt/"]
-        D["local/\nJAXopt-based constrained optimization"]
-        E["evol/\nEvolutionary optimization (QDax migration target)"]
-        F["fitanalysis/\npost-fit analysis helpers"]
-        G["optimality/\nKKT and feasibility diagnostics"]
+        D["local/<br/>JAXopt-based constrained optimization"]
+        F["fitanalysis/<br/>post-fit analysis helpers"]
+        G["optimality/<br/>KKT and feasibility diagnostics"]
     end
 
     subgraph runtime ["runtime configuration"]
-        H["config/\nCLI and logging"]
-        I["config_loader.py\nconfig.toml loading"]
+        H["config/<br/>CLI and logging"]
+        I["config_loader.py<br/>config.toml loading"]
     end
 
     A --> B
     B --> D
-    B --> E
     D --> F
-    E --> F
     D --> G
-    E --> G
     D --> C
-    E --> C
     H --> D
-    H --> E
     I --> D
-    I --> E
 ```
 
 ---
@@ -70,7 +62,6 @@ KinOpt/
 ├── config_loader.py
 ├── kinopt/
 │   ├── __init__.py
-│   ├── evol/
 │   ├── fitanalysis/
 │   ├── local/
 │   └── optimality/

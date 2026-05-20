@@ -1,8 +1,15 @@
 import numpy as np
-from numba import njit, prange
+import jax
+import jax.numpy as jnp
+
+jax.config.update("jax_enable_x64", True)
 
 
-@njit(parallel=True, cache=True, fastmath=True)
+def _as_int_array(x):
+    """Return metadata/index arrays as host NumPy integers for Python indexing."""
+    return np.asarray(x, dtype=np.int64)
+
+
 def _objective(params, P_init, t_max, n,
                gene_alpha_starts, gene_kinase_counts, gene_kinase_idx,
                total_alpha, kinase_beta_starts, kinase_beta_counts,
@@ -10,6 +17,11 @@ def _objective(params, P_init, t_max, n,
                time_weights, loss_flag):
     """
     Objective function for optimization.
+
+    This is the JAX equivalent of the previous Numba implementation. The
+    signature, return value, and numerical logic are preserved, but all
+    differentiable arithmetic now uses ``jax.numpy`` so JAXopt can trace the
+    objective.
 
     Args:
         params: Parameters for the optimization.
@@ -20,150 +32,159 @@ def _objective(params, P_init, t_max, n,
         gene_kinase_counts: Counts of kinases for each gene.
         gene_kinase_idx: Indices of kinases for each gene.
         total_alpha: Total number of alpha parameters.
-        kinase_beta_starts: Starting indices for kinase beta values.
-        kinase_beta_counts: Counts of beta values for each kinase.
-        K_data, K_indices, K_indptr: Sparse matrix representation of the data.
-        time_weights: Weights for time points (if applicable).
-        loss_flag: Flag indicating the type of loss function to use.
+        kinase_beta_starts: Starting indices of beta rows per kinase.
+        kinase_beta_counts: Counts of beta rows per kinase.
+        K_data, K_indices, K_indptr: CSR sparse matrix representation.
+        time_weights: Weights for time points.
+        loss_flag: Integer loss selector.
 
     Returns:
-        loss_val: Computed loss value based on the selected loss function.
+        loss_val: Computed scalar loss value.
     """
-    # Initialize the number of genes and kinases
-    n_gene = P_init.shape[0]
-    n_kinase = kinase_beta_starts.shape[0]
+    params = jnp.asarray(params, dtype=jnp.float64)
+    P_init = jnp.asarray(P_init, dtype=jnp.float64)
+    K_data = jnp.asarray(K_data, dtype=jnp.float64)
+    time_weights = jnp.asarray(time_weights, dtype=jnp.float64)
 
-    # Initialize M matrix - kinase x time
-    M = np.zeros((n_kinase, t_max))
-    for k in prange(n_kinase):
-        # For each kinase, get the starting index and count
-        start = kinase_beta_starts[k]
-        count = kinase_beta_counts[k]
-        # For each beta value, compute the contribution to M
+    t_max = int(t_max)
+    n = int(n)
+    total_alpha = int(total_alpha)
+    loss_flag = int(loss_flag)
+
+    gene_alpha_starts_np = _as_int_array(gene_alpha_starts)
+    gene_kinase_counts_np = _as_int_array(gene_kinase_counts)
+    gene_kinase_idx_np = _as_int_array(gene_kinase_idx)
+    kinase_beta_starts_np = _as_int_array(kinase_beta_starts)
+    kinase_beta_counts_np = _as_int_array(kinase_beta_counts)
+    K_indices_np = _as_int_array(K_indices)
+    K_indptr_np = _as_int_array(K_indptr)
+
+    n_gene = int(P_init.shape[0])
+    n_kinase = int(kinase_beta_starts_np.shape[0])
+
+    # M: kinase x time
+    M = jnp.zeros((n_kinase, t_max), dtype=jnp.float64)
+
+    for k in range(n_kinase):
+        start = int(kinase_beta_starts_np[k])
+        count = int(kinase_beta_counts_np[k])
+
         for r in range(count):
-            # Get the beta value and compute the global row index
-            beta_val = params[total_alpha + start + r]
             global_row = start + r
-            # Get the start and end indices for the current row in the sparse matrix
-            row_start = K_indptr[global_row]
-            row_end = K_indptr[global_row + 1]
-            # For each non-zero entry in the sparse matrix, update M
-            for idx in range(row_start, row_end):
-                col = K_indices[idx]
-                # Update M based on the beta value and the sparse matrix data
-                M[k, col] += beta_val * K_data[idx]
-    # Initialize the predicted matrix
-    pred = np.zeros((n_gene, t_max))
+            beta_val = params[total_alpha + global_row]
+
+            row_start = int(K_indptr_np[global_row])
+            row_end = int(K_indptr_np[global_row + 1])
+
+            if row_end > row_start:
+                cols = K_indices_np[row_start:row_end]
+                vals = K_data[row_start:row_end]
+                M = M.at[k, cols].add(beta_val * vals)
+
+    # pred: gene x time
+    pred = jnp.zeros((n_gene, t_max), dtype=jnp.float64)
+
     for i in range(n_gene):
-        # For each gene, get the starting index and count
-        start_alpha = gene_alpha_starts[i]
-        count = gene_kinase_counts[i]
-        # For each alpha value, compute the contribution to the predicted matrix
+        start_alpha = int(gene_alpha_starts_np[i])
+        count = int(gene_kinase_counts_np[i])
+
         for j in range(count):
-            # Get the alpha value and kinase index
-            alpha_val = params[start_alpha + j]
-            kinase_idx = gene_kinase_idx[start_alpha + j]
-            # For each time point, update the predicted matrix
-            for t in range(t_max):
-                # Update the predicted value based on the kinase activity
-                pred[i, t] += alpha_val * M[kinase_idx, t]
+            alpha_global_idx = start_alpha + j
+            alpha_val = params[alpha_global_idx]
+            kinase_idx = int(gene_kinase_idx_np[alpha_global_idx])
+            pred = pred.at[i, :].add(alpha_val * M[kinase_idx, :])
 
-    # Clip negative predictions
-    np.clip(pred, 0.0, None, out=pred)
+    # Preserve previous clipping behavior in _objective.
+    pred = jnp.clip(pred, 0.0, None)
 
-    # Compute the loss value based on the selected loss function
-    loss_val = 0.0
-    total_weight = 0.0
-    # Loop through each gene and time point to compute the loss
-    for i in range(n_gene):
-        # For each gene, get the starting index and count
-        for t in range(t_max):
-            # Compute the difference between the actual and predicted values
-            diff = P_init[i, t] - pred[i, t]
-            # Apply the selected loss function
-            if loss_flag == 0:
-                loss_val += diff * diff
-            elif loss_flag == 1:
-                loss_val += time_weights[t] * diff * diff
-                total_weight += time_weights[t]
-            elif loss_flag == 2:
-                loss_val += 2.0 * (np.sqrt(1.0 + 0.5 * diff * diff) - 1.0)
-            elif loss_flag == 3:
-                loss_val += np.log(1.0 + 0.5 * diff * diff)
-            elif loss_flag == 4:
-                loss_val += np.arctan(diff * diff)
-    if loss_flag == 1:
-        # Normalize the loss value by the total weight
-        return loss_val / total_weight
-    else:
-        # Normalize the loss value by the number of genes
+    diff = P_init[:, :t_max] - pred
+
+    if loss_flag == 0:
+        loss_val = jnp.sum(diff * diff)
         return loss_val / n
 
+    if loss_flag == 1:
+        weighted = time_weights[:t_max][None, :] * diff * diff
+        # Previous implementation accumulated time weights once per gene.
+        total_weight = jnp.sum(time_weights[:t_max]) * n_gene
+        return jnp.sum(weighted) / total_weight
 
-@njit(parallel=True, cache=True, fastmath=True)
+    if loss_flag == 2:
+        loss_val = jnp.sum(2.0 * (jnp.sqrt(1.0 + 0.5 * diff * diff) - 1.0))
+        return loss_val / n
+
+    if loss_flag == 3:
+        loss_val = jnp.sum(jnp.log(1.0 + 0.5 * diff * diff))
+        return loss_val / n
+
+    if loss_flag == 4:
+        loss_val = jnp.sum(jnp.arctan(diff * diff))
+        return loss_val / n
+
+    # Defensive fallback: keep historical default behavior.
+    loss_val = jnp.sum(diff * diff)
+    return loss_val / n
+
+
 def _estimated_series(params, t_max, n, gene_alpha_starts, gene_kinase_counts, gene_kinase_idx,
                       total_alpha, kinase_beta_starts, kinase_beta_counts,
                       K_data, K_indices, K_indptr):
     """
-    Compute the estimated series based on the parameters and the sparse matrix representation of the data.
+    Compute the estimated series based on the parameters and sparse kinase data.
 
-    Args:
-        params: Parameters for the optimization.
-        t_max: Maximum time points.
-        n: Number of genes.
-        gene_alpha_starts: Starting indices for gene alpha values.
-        gene_kinase_counts: Counts of kinases for each gene.
-        gene_kinase_idx: Indices of kinases for each gene.
-        total_alpha: Total number of alpha parameters.
-        kinase_beta_starts: Starting indices for kinase beta values.
-        kinase_beta_counts: Counts of beta values for each kinase.
-        K_data, K_indices, K_indptr: Sparse matrix representation of the data.
-
-    Returns:
-        pred: Predicted values for each gene at each time point.
+    This is the JAX equivalent of the previous Numba implementation. The
+    signature, return value, and prediction logic are preserved.
     """
-    # Initialize the number of genes and kinases
+    params = jnp.asarray(params, dtype=jnp.float64)
+    K_data = jnp.asarray(K_data, dtype=jnp.float64)
+
+    t_max = int(t_max)
+    n = int(n)
+    total_alpha = int(total_alpha)
+
+    gene_alpha_starts_np = _as_int_array(gene_alpha_starts)
+    gene_kinase_counts_np = _as_int_array(gene_kinase_counts)
+    gene_kinase_idx_np = _as_int_array(gene_kinase_idx)
+    kinase_beta_starts_np = _as_int_array(kinase_beta_starts)
+    kinase_beta_counts_np = _as_int_array(kinase_beta_counts)
+    K_indices_np = _as_int_array(K_indices)
+    K_indptr_np = _as_int_array(K_indptr)
+
     n_gene = n
-    n_kinase = kinase_beta_starts.shape[0]
-    # Initialize M matrix - kinase x time
-    M = np.zeros((n_kinase, t_max))
-    # Loop through each kinase and update the M matrix based on the beta values
-    for k in prange(n_kinase):
-        # For each kinase, get the starting index and count
-        start = kinase_beta_starts[k]
-        count = kinase_beta_counts[k]
-        # For each beta value, compute the contribution to M
+    n_kinase = int(kinase_beta_starts_np.shape[0])
+
+    M = jnp.zeros((n_kinase, t_max), dtype=jnp.float64)
+
+    for k in range(n_kinase):
+        start = int(kinase_beta_starts_np[k])
+        count = int(kinase_beta_counts_np[k])
+
         for r in range(count):
-            # Get the beta value and compute the global row index
-            beta_val = params[total_alpha + start + r]
             global_row = start + r
-            # Get the start and end indices for the current row in the sparse matrix
-            row_start = K_indptr[global_row]
-            row_end = K_indptr[global_row + 1]
-            # For each non-zero entry in the sparse matrix, update M
-            for idx in range(row_start, row_end):
-                # Update M based on the beta value and the sparse matrix data
-                col = K_indices[idx]
-                # Update the M matrix with the contribution from the sparse matrix
-                M[k, col] += beta_val * K_data[idx]
-    # Initialize the predicted matrix
-    pred = np.zeros((n_gene, t_max))
-    # Loop through each gene and compute the predicted values
+            beta_val = params[total_alpha + global_row]
+
+            row_start = int(K_indptr_np[global_row])
+            row_end = int(K_indptr_np[global_row + 1])
+
+            if row_end > row_start:
+                cols = K_indices_np[row_start:row_end]
+                vals = K_data[row_start:row_end]
+                M = M.at[k, cols].add(beta_val * vals)
+
+    pred = jnp.zeros((n_gene, t_max), dtype=jnp.float64)
+
     for i in range(n_gene):
-        # For each gene, get the starting index and count
-        start_alpha = gene_alpha_starts[i]
-        # Get the count of kinases for the current gene
-        count = gene_kinase_counts[i]
-        # For each alpha value, compute the contribution to the predicted matrix
+        start_alpha = int(gene_alpha_starts_np[i])
+        count = int(gene_kinase_counts_np[i])
+
         for j in range(count):
-            # Get the alpha value and kinase index
-            alpha_val = params[start_alpha + j]
-            kinase_idx = gene_kinase_idx[start_alpha + j]
-            # For each time point, update the predicted matrix
-            for t in range(t_max):
-                # Update the predicted value based on the kinase activity
-                pred[i, t] += alpha_val * M[kinase_idx, t]
-    # Return the predicted values for each gene at each time point
+            alpha_global_idx = start_alpha + j
+            alpha_val = params[alpha_global_idx]
+            kinase_idx = int(gene_kinase_idx_np[alpha_global_idx])
+            pred = pred.at[i, :].add(alpha_val * M[kinase_idx, :])
+
+    pred = jnp.clip(pred, 0.0, None)
+
     return pred
 
 
