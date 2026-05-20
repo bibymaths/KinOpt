@@ -92,9 +92,9 @@ python-build = "*"
 twine = "*"
 
 [tasks]
-changelog = "git cliff -o CHANGELOG.md"
+changelog = "git cliff -o docs/CHANGELOG.md"
 changelog-unreleased = "git cliff --unreleased"
-changelog-latest = "git cliff --latest -o CHANGELOG.md"
+changelog-latest = "git cliff --latest -o docs/CHANGELOG.md"
 
 test = "PYTHONPATH=. pytest"
 test-cov = "PYTHONPATH=. pytest --cov=. --cov-report=term-missing"

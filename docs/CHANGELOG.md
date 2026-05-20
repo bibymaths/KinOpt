@@ -11,6 +11,11 @@ This changelog is generated from the Git history using `git-cliff`.
 ### Added
 
 
+- Add notebook for alpha/beta parameter layout and generate toy parameter values:
+
+- Introduce `04_parameter_layout_alpha_beta.ipynb` for visualizing toy alpha and beta parameter grouping and layout.
+- Generate `toy_alpha_values.csv` with example parameter values for alpha groups.
+
 - Add CHANGELOG.md and git-cliff configuration for automated changelog generation
 
 - Add AGENTS.md for Codex
@@ -36,6 +41,8 @@ This changelog is generated from the Git history using `git-cliff`.
 
 ### Bug Fixes
 
+
+- Fix CHANGELOG path in `mkdocs.yml` configuration
 
 - Fix audit findings: packaging, docs, changelog, CLI, logconf notes
 
