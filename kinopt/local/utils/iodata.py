@@ -3,6 +3,7 @@ import pandas as pd
 import numpy as np
 from sklearn.preprocessing import MinMaxScaler
 from kinopt.local.config.constants import INPUT1, INPUT2
+from kinopt.local.optcon.construct import infer_regulator_mode, validate_inputs, PHOSPHOSITE_REGULATOR_MODE
 
 
 def format_duration(seconds):
@@ -34,20 +35,27 @@ def load_and_scale_data(estimate_missing, scaling_method, split_point, seg_point
     :return: Time series data, interaction data, observed data
     """
     full_hgnc_df = pd.read_csv(INPUT1)
-    time_series_cols = [f'x{i}' for i in range(1, 15)]
-    full_hgnc_df = apply_scaling(full_hgnc_df, time_series_cols, scaling_method, split_point, seg_points)
     interaction_df = pd.read_csv(INPUT2, header=0)
-    if estimate_missing:
+
+    regulator_mode = infer_regulator_mode(full_hgnc_df)
+    validate_inputs(full_hgnc_df, interaction_df, regulator_mode)
+
+    time_series_cols = [c for c in full_hgnc_df.columns if str(c).lower().startswith('x')]
+    time_series_cols = sorted(time_series_cols, key=lambda c: int(str(c)[1:]) if str(c)[1:].isdigit() else str(c))
+    full_hgnc_df = apply_scaling(full_hgnc_df, time_series_cols, scaling_method, split_point, seg_points)
+
+    if not estimate_missing:
+        input_genes = set(full_hgnc_df['GeneID'])
+        interaction_df = interaction_df[
+            interaction_df['Kinase'].apply(lambda kinases: all(kinase in input_genes for kinase in kinases))
+        ]
+
+    if regulator_mode == PHOSPHOSITE_REGULATOR_MODE:
         observed = full_hgnc_df.merge(interaction_df.iloc[:, :2], on=["GeneID", "Psite"])
-        interaction_df['Kinase'] = interaction_df['Kinase'].str.strip('{}').apply(
-            lambda x: [k.strip() for k in x.split(',')])
     else:
-        interaction_df = interaction_df[interaction_df['Kinase'].apply(
-            lambda k: all(kinase in set(full_hgnc_df['GeneID'][1:]) for kinase in k.strip('{}').split(',')))]
-        interaction_df['Kinase'] = interaction_df['Kinase'].str.strip('{}').apply(
-            lambda x: [k.strip() for k in x.split(',')])
-        observed = full_hgnc_df.merge(interaction_df.iloc[:, :2], on=["GeneID", "Psite"])
-    return full_hgnc_df, interaction_df, observed
+        observed = full_hgnc_df.merge(interaction_df.iloc[:, :2], on=["GeneID"])
+
+    return full_hgnc_df, interaction_df, observed, regulator_mode
 
 
 def apply_scaling(df, cols, method, split_point, seg_points):

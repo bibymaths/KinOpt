@@ -34,7 +34,10 @@ def output_results(P_initial, P_init_dense, P_estimated, residuals, alpha_values
             logger.info(f"  Kinase {kinase}: {value:.2f}")
     logger.info("Optimized Beta values:")
     for (kinase, psite), value in beta_values.items():
-        logger.info(f"Kinase {kinase}, Psite {psite}: {value:.2f}")
+        beta = value.get("beta") if isinstance(value, dict) else value
+        status = value.get("beta_status") if isinstance(value, dict) else None
+        suffix = f" ({status})" if status else ""
+        logger.info(f"Kinase {kinase}, Psite {psite}: {beta:.2f}{suffix}")
     logger.info("--- Optimization Summary ---")
     logger.info(f"Success: {'Success' if result.success else 'Failure'}")
     logger.info(f"Message: {result.message}")
@@ -65,12 +68,28 @@ def output_results(P_initial, P_init_dense, P_estimated, residuals, alpha_values
         alpha_list = []
         for (gene, psite), kinases in alpha_values.items():
             for kinase, value in kinases.items():
-                alpha_list.append({'Gene': gene, 'Psite': psite, 'Kinase': kinase, 'Alpha': value})
+                alpha_list.append({
+                    'Gene': gene, 'Psite': psite, 'Kinase': kinase, 'Alpha': value,
+                    'target_protein': gene, 'target_psite': psite,
+                    'kinase_or_protein': kinase, 'alpha': value,
+                })
         pd.DataFrame(alpha_list).to_excel(writer, sheet_name="Alpha Values", index=False)
 
         beta_list = []
         for (kinase, psite), value in beta_values.items():
-            beta_list.append({'Kinase': kinase, 'Psite': psite, 'Beta': value})
+            if isinstance(value, dict):
+                row = {
+                    'Kinase': kinase, 'Psite': psite, 'Beta': value.get('beta'),
+                    'kinase_or_protein': kinase, 'kinase_psite': psite, 'beta': value.get('beta'),
+                }
+                if value.get('beta_status'):
+                    row['beta_status'] = value.get('beta_status')
+            else:
+                row = {
+                    'Kinase': kinase, 'Psite': psite, 'Beta': value,
+                    'kinase_or_protein': kinase, 'kinase_psite': psite, 'beta': value,
+                }
+            beta_list.append(row)
         pd.DataFrame(beta_list).to_excel(writer, sheet_name="Beta Values", index=False)
 
         summary = {

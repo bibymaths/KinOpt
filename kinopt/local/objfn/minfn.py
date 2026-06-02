@@ -14,7 +14,7 @@ def _objective(params, P_init, t_max, n,
                gene_alpha_starts, gene_kinase_counts, gene_kinase_idx,
                total_alpha, kinase_beta_starts, kinase_beta_counts,
                K_data, K_indices, K_indptr,
-               time_weights, loss_flag):
+               time_weights, loss_flag, fixed_beta_values=None):
     """
     Objective function for optimization.
 
@@ -45,6 +45,7 @@ def _objective(params, P_init, t_max, n,
     P_init = jnp.asarray(P_init, dtype=jnp.float64)
     K_data = jnp.asarray(K_data, dtype=jnp.float64)
     time_weights = jnp.asarray(time_weights, dtype=jnp.float64)
+    fixed_beta_values = None if fixed_beta_values is None else jnp.asarray(fixed_beta_values, dtype=jnp.float64)
 
     t_max = int(t_max)
     n = int(n)
@@ -71,7 +72,7 @@ def _objective(params, P_init, t_max, n,
 
         for r in range(count):
             global_row = start + r
-            beta_val = params[total_alpha + global_row]
+            beta_val = fixed_beta_values[global_row] if fixed_beta_values is not None else params[total_alpha + global_row]
 
             row_start = int(K_indptr_np[global_row])
             row_end = int(K_indptr_np[global_row + 1])
@@ -128,7 +129,7 @@ def _objective(params, P_init, t_max, n,
 
 def _estimated_series(params, t_max, n, gene_alpha_starts, gene_kinase_counts, gene_kinase_idx,
                       total_alpha, kinase_beta_starts, kinase_beta_counts,
-                      K_data, K_indices, K_indptr):
+                      K_data, K_indices, K_indptr, fixed_beta_values=None):
     """
     Compute the estimated series based on the parameters and sparse kinase data.
 
@@ -137,6 +138,7 @@ def _estimated_series(params, t_max, n, gene_alpha_starts, gene_kinase_counts, g
     """
     params = jnp.asarray(params, dtype=jnp.float64)
     K_data = jnp.asarray(K_data, dtype=jnp.float64)
+    fixed_beta_values = None if fixed_beta_values is None else jnp.asarray(fixed_beta_values, dtype=jnp.float64)
 
     t_max = int(t_max)
     n = int(n)
@@ -161,7 +163,7 @@ def _estimated_series(params, t_max, n, gene_alpha_starts, gene_kinase_counts, g
 
         for r in range(count):
             global_row = start + r
-            beta_val = params[total_alpha + global_row]
+            beta_val = fixed_beta_values[global_row] if fixed_beta_values is not None else params[total_alpha + global_row]
 
             row_start = int(K_indptr_np[global_row])
             row_end = int(K_indptr_np[global_row + 1])
@@ -190,7 +192,7 @@ def _estimated_series(params, t_max, n, gene_alpha_starts, gene_kinase_counts, g
 
 def _objective_wrapper(params, P_init_dense, t_max, gene_alpha_starts, gene_kinase_counts,
                        gene_kinase_idx, total_alpha, kinase_beta_starts, kinase_beta_counts,
-                       K_data, K_indices, K_indptr, time_weights, loss_type):
+                       K_data, K_indices, K_indptr, time_weights, loss_type, fixed_beta_values=None):
     """
     Wrapper function for the objective function.
 
@@ -216,4 +218,4 @@ def _objective_wrapper(params, P_init_dense, t_max, gene_alpha_starts, gene_kina
     return _objective(params, P_init_dense, t_max, P_init_dense.shape[0],
                       gene_alpha_starts, gene_kinase_counts, gene_kinase_idx,
                       total_alpha, kinase_beta_starts, kinase_beta_counts,
-                      K_data, K_indices, K_indptr, time_weights, flag)
+                      K_data, K_indices, K_indptr, time_weights, flag, fixed_beta_values=fixed_beta_values)

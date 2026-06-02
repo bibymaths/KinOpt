@@ -10,7 +10,8 @@ from kinopt.local.optcon.construct import check_kinases
 from kinopt.local.utils.iodata import load_and_scale_data, organize_output_files, create_report
 from kinopt.local.objfn import objective_wrapper
 from kinopt.local.optcon import (build_K_data, build_constraints, build_P_initial, init_parameters,
-                                 compute_time_weights, precompute_mappings, convert_to_sparse)
+                                 compute_time_weights, precompute_mappings, convert_to_sparse,
+                                 phosphosite_regulator_mode)
 from kinopt.local.utils.params import compute_metrics, extract_parameters
 from kinopt.local.config.logconf import setup_logger
 from kinopt.optimality.KKT import post_optimization_results
@@ -35,13 +36,15 @@ def main():
     lb, ub, loss_type, estimate_missing, scaling_method, split_point, seg_points, opt_method = parse_args()
 
     # Load and scale data.
-    full_df, interact_df, _ = load_and_scale_data(estimate_missing, scaling_method, split_point, seg_points)
+    full_df, interact_df, _, regulator_mode = load_and_scale_data(estimate_missing, scaling_method, split_point, seg_points)
+    learn_beta = regulator_mode == phosphosite_regulator_mode
+    logger.info(f"[Local Optimization] Regulator mode inferred from input 1: {regulator_mode}")
 
     # Build protein group data matrix.
-    P_initial, P_array = build_P_initial(full_df, interact_df)
+    P_initial, P_array = build_P_initial(full_df, interact_df, regulator_mode=regulator_mode)
 
     # Build kinase data matrix.
-    K_index, K_array, beta_counts = build_K_data(full_df, interact_df, estimate_missing)
+    K_index, K_array, beta_counts = build_K_data(full_df, interact_df, estimate_missing, regulator_mode=regulator_mode)
 
     # Convert kinase matrix to sparse format.
     K_sparse, K_data, K_indices, K_indptr = convert_to_sparse(K_array)
@@ -51,14 +54,27 @@ def main():
      kinase_beta_counts, kinase_beta_starts) = precompute_mappings(P_initial, K_index)
 
     # Initialize parameters initial values.
-    params_initial, bounds = init_parameters(total_alpha, lb, ub, kinase_beta_counts)
+    params_initial, bounds = init_parameters(
+        total_alpha, lb, ub, kinase_beta_counts, learn_beta=learn_beta, gene_kinase_counts=gene_kinase_counts
+    )
+
+    fixed_beta_values = None
+    beta_status = None
+    if not learn_beta:
+        fixed_beta_values = []
+        for count in kinase_beta_counts:
+            count = int(count)
+            if count <= 0:
+                raise ValueError("Scenario B requires beta site sets for fixed uniform beta output.")
+            fixed_beta_values.extend([1.0 / count] * count)
+        beta_status = "fixed_uniform"
 
     # Compute time weights.
     t_max, P_init_dense, time_weights = compute_time_weights(P_array, loss_type)
 
     # Build constraints.
     constraints = build_constraints(opt_method, gene_kinase_counts, unique_kinases, total_alpha, kinase_beta_counts,
-                                    len(params_initial))
+                                    len(params_initial), learn_beta=learn_beta)
 
     # Deprecated single start
     # obj_fun = lambda p: objective_wrapper(p, P_init_dense, t_max, gene_alpha_starts, gene_kinase_counts,
@@ -80,7 +96,8 @@ def main():
         K_indices=K_indices,
         K_indptr=K_indptr,
         time_weights=time_weights,
-        loss_type=loss_type
+        loss_type=loss_type,
+        fixed_beta_values=fixed_beta_values
     )
 
     # Deprecated single start
@@ -119,15 +136,18 @@ def main():
     )
 
     # Extract optimized parameters.
-    alpha_values, beta_values = extract_parameters(P_initial, gene_kinase_counts, total_alpha, unique_kinases, K_index,
-                                                   optimized_params)
+    alpha_values, beta_values = extract_parameters(
+        P_initial, gene_kinase_counts, total_alpha, unique_kinases, K_index, optimized_params,
+        fixed_beta_values=fixed_beta_values, beta_status=beta_status
+    )
     # Compute metrics.
     P_estimated, residuals, mse, rmse, mae, mape, r_squared = compute_metrics(optimized_params, P_init_dense, t_max,
                                                                               gene_alpha_starts, gene_kinase_counts,
                                                                               gene_kinase_idx,
                                                                               total_alpha, kinase_beta_starts,
                                                                               kinase_beta_counts,
-                                                                              K_data, K_indices, K_indptr)
+                                                                              K_data, K_indices, K_indptr,
+                                                                              fixed_beta_values=fixed_beta_values)
 
     # Output results.
     output_results(P_initial, P_init_dense, P_estimated, residuals, alpha_values, beta_values,

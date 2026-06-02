@@ -2,6 +2,7 @@ import csv
 from collections import defaultdict
 
 import numpy as np
+import pandas as pd
 import jax.numpy as jnp
 from scipy.optimize import LinearConstraint
 from scipy.sparse import csr_matrix
@@ -15,103 +16,201 @@ from kinopt.local.config.logconf import setup_logger
 logger = setup_logger()
 
 
-def _build_P_initial(full_df, interact_df):
-    """
-    Build the initial protein-kinase mapping and time series data.
+PHOSPHOSITE_REGULATOR_MODE = "phosphosite_regulator_mode"
+PROTEIN_REGULATOR_MODE = "protein_regulator_mode"
+EMPTY_PSITE_MARKERS = {"", "nan", "none", "null", "na", "n/a", "<na>"}
 
-    Args:
-        full_df (DataFrame): DataFrame containing full data
-        interact_df (DataFrame): DataFrame containing interactions
-    Returns:
-        P_initial (dict): Dictionary containing initial protein-kinase mapping
-        P_list (ndarray): Numpy array containing time series data
-    """
-    # Extract time series columns
-    time = [f'x{i}' for i in range(1, 15)]
-    # Initialize the dictionary to hold time series data
+
+def _time_columns(df):
+    """Return x-prefixed time-series columns in numeric order."""
+    cols = [c for c in df.columns if str(c).lower().startswith("x")]
+    if not cols:
+        raise ValueError("Input 1 must contain regulator time-series columns named x1, x2, ...")
+
+    def key(col):
+        suffix = str(col)[1:]
+        return int(suffix) if suffix.isdigit() else suffix
+
+    return sorted(cols, key=key)
+
+
+def _clean_psite_value(value):
+    """Normalize empty psite representations while preserving valid site labels."""
+    if pd.isna(value):
+        return ""
+    text = str(value).strip()
+    return "" if text.lower() in EMPTY_PSITE_MARKERS else text
+
+
+def infer_regulator_mode(full_df):
+    """Infer whether input 1 contains regulator phosphosites or protein-level signals."""
+    if full_df.empty:
+        raise ValueError("Input 1 must contain at least one regulator time-series row.")
+    if "Psite" not in full_df.columns:
+        return PROTEIN_REGULATOR_MODE
+
+    cleaned = full_df["Psite"].map(_clean_psite_value)
+    has_site = cleaned.ne("")
+
+    if has_site.all():
+        return PHOSPHOSITE_REGULATOR_MODE
+    if (~has_site).all():
+        return PROTEIN_REGULATOR_MODE
+
+    raise ValueError(
+        "Mixed regulator psite rows detected in input 1. For automatic branching, "
+        "input 1 must be either fully site-specific or fully baseline protein-level: "
+        "the Psite column must be all non-empty or all empty/blank/NaN."
+    )
+
+
+def _parse_kinase_list(value):
+    text = "" if pd.isna(value) else str(value).strip()
+    if text.startswith("{") and text.endswith("}"):
+        text = text[1:-1]
+    kinases = [k.strip() for k in text.split(",") if k.strip()]
+    if not kinases:
+        raise ValueError("Each target protein-site row in input 2 must have at least one connected kinase/protein.")
+    return kinases
+
+
+def validate_inputs(full_df, interact_df, regulator_mode):
+    """Validate shared input requirements before model construction."""
+    required_input1 = {"GeneID"}
+    missing_input1 = required_input1 - set(full_df.columns)
+    if missing_input1:
+        raise ValueError(f"Input 1 is missing required columns: {sorted(missing_input1)}")
+
+    required_input2 = {"GeneID", "Psite", "Kinase"}
+    missing_input2 = required_input2 - set(interact_df.columns)
+    if missing_input2:
+        raise ValueError(f"Input 2 is missing required columns: {sorted(missing_input2)}")
+
+    time = _time_columns(full_df)
+    if full_df[time].isna().any().any():
+        raise ValueError("Input 1 contains empty regulator time-series values in x* columns.")
+
+    for col in time:
+        full_df[col] = pd.to_numeric(full_df[col], errors="raise")
+
+    if "Psite" not in full_df.columns:
+        full_df["Psite"] = ""
+    full_df["GeneID"] = full_df["GeneID"].astype(str).str.strip()
+    full_df["Psite"] = full_df["Psite"].map(_clean_psite_value)
+
+    interact_df["GeneID"] = interact_df["GeneID"].astype(str).str.strip()
+    interact_df["Psite"] = interact_df["Psite"].map(_clean_psite_value)
+    interact_df["Kinase"] = interact_df["Kinase"].apply(_parse_kinase_list)
+
+    missing_targets = []
+    for _, row in interact_df.iterrows():
+        gene = row["GeneID"]
+        psite = row["Psite"]
+        if regulator_mode == PHOSPHOSITE_REGULATOR_MODE:
+            match = full_df[(full_df["GeneID"] == gene) & (full_df["Psite"] == psite)]
+        else:
+            match = full_df[full_df["GeneID"] == gene]
+        if match.empty:
+            missing_targets.append((gene, psite))
+    if missing_targets:
+        sample = ", ".join(f"{g}:{p}" for g, p in missing_targets[:5])
+        raise ValueError(f"Target sites in input 2 are missing from input 1 time series: {sample}")
+
+    input_genes = set(full_df["GeneID"])
+    network_kinases = sorted({k for kinases in interact_df["Kinase"] for k in kinases})
+    missing_kinases = [k for k in network_kinases if k not in input_genes]
+    if missing_kinases:
+        raise ValueError(
+            "Kinases/proteins in the network are missing from regulator input 1: "
+            + ", ".join(missing_kinases[:10])
+        )
+
+    if regulator_mode == PROTEIN_REGULATOR_MODE:
+        missing_beta_sites = [
+            k for k in network_kinases
+            if interact_df.loc[interact_df["GeneID"] == k, "Psite"].map(_clean_psite_value).eq("").all()
+        ]
+        if missing_beta_sites:
+            logger.info(
+                "Scenario B: using a single protein-level beta placeholder for kinases without network-defined sites: %s",
+                ", ".join(missing_beta_sites[:10]),
+            )
+
+    return time
+
+
+def _build_P_initial(full_df, interact_df, regulator_mode=PHOSPHOSITE_REGULATOR_MODE):
+    """Build target protein-site observations from input 1 and network edges."""
+    time = _time_columns(full_df)
     P_initial = {}
     P_list = []
-    # Iterate through the interaction dataframe
+
     for _, row in interact_df.iterrows():
-        # Extract gene, phosphorylation site, and kinases
         gene, psite, kinases = row['GeneID'], row['Psite'], row['Kinase']
-        # If the gene is not in the full dataframe, skip it
         kinases = [k.strip() for k in kinases]
-        # Grab the time series data for the gene and phosphorylation site
-        # Check in full_df if that (gene, psite) combination exists and get time series
-        match = full_df[(full_df['GeneID'] == gene) & (full_df['Psite'] == psite)]
-        if not match.empty:
-            ts = match.iloc[0][time].values.astype(np.float64)
-        # Append the time series data to the list
+        if not kinases:
+            raise ValueError(f"Target site {gene}:{psite} has no connected kinases/proteins in input 2.")
+
+        if regulator_mode == PHOSPHOSITE_REGULATOR_MODE:
+            match = full_df[(full_df['GeneID'] == gene) & (full_df['Psite'] == psite)]
+        else:
+            match = full_df[full_df['GeneID'] == gene]
+
+        if match.empty:
+            raise ValueError(f"Target site {gene}:{psite} is missing required time-series values in input 1.")
+
+        ts = match.iloc[0][time].values.astype(np.float64)
         P_list.append(ts)
-        # Store the gene, phosphorylation site, and kinases in the dictionary
         P_initial[(gene, psite)] = {'Kinases': kinases, 'TimeSeries': ts}
-    return P_initial, np.array(P_list)
+
+    return P_initial, np.array(P_list, dtype=np.float64)
 
 
-def _build_K_data(full_df, interact_df, estimate_missing):
-    """
-    Build the kinase data for optimization.
+def _network_beta_sites(interact_df, kinase):
+    sites = [
+        _clean_psite_value(psite)
+        for psite in interact_df.loc[interact_df['GeneID'] == kinase, 'Psite'].tolist()
+    ]
+    sites = [site for site in dict.fromkeys(sites) if site]
+    return sites or ['protein_level']
 
-    Args:
-        full_df (DataFrame): DataFrame containing full data
-        interact_df (DataFrame): DataFrame containing interactions
-        estimate_missing (bool): Flag to estimate missing data
-    Returns:
-        K_index (dict): Dictionary containing kinase data
-        K_array (ndarray): Numpy array containing kinase time series data
-        beta_counts (dict): Dictionary containing beta counts
-    """
-    # Extract time series columns
-    time = [f'x{i}' for i in range(1, 15)]
 
-    # Initialize the dictionary to hold kinase data
+def _build_K_data(full_df, interact_df, estimate_missing, regulator_mode=PHOSPHOSITE_REGULATOR_MODE):
+    """Build regulator data for either site-specific or collapsed protein-level mode."""
+    time = _time_columns(full_df)
     K_index = {}
     K_list = []
-    # Initialize the list to hold beta counts
     beta_counts = {}
 
-    synthetic_counter = 1
-    synthetic_rows = []
-
-    # Iterate through the interaction dataframe
     for kinase in interact_df['Kinase'].explode().unique():
-        # Extract the gene and phosphorylation site for the current kinase
         kinase_df = full_df[full_df['GeneID'] == kinase]
-        # If the kinase is not in the full dataframe, skip it
-        if not kinase_df.empty:
-            # Extract the time series data for the kinase
-            for _, row in kinase_df.iterrows():
-                # Extract the gene, phosphorylation site, and time series data
-                psite = row['Psite']
+        if kinase_df.empty:
+            raise ValueError(f"Kinase/protein {kinase} from input 2 is missing from regulator input 1.")
+
+        if regulator_mode == PHOSPHOSITE_REGULATOR_MODE:
+            site_df = kinase_df[kinase_df['Psite'].map(_clean_psite_value).ne('')]
+            if site_df.empty:
+                raise ValueError(f"Scenario A requires phosphosite time series for kinase/protein {kinase}.")
+            for _, row in site_df.iterrows():
+                psite = _clean_psite_value(row['Psite'])
                 ts = np.array(row[time].values, dtype=np.float64)
-                # Store index and time series data in the dictionary
                 idx = len(K_list)
                 K_list.append(ts)
-                # Store the kinase, phosphorylation site, and time series data
                 K_index.setdefault(kinase, []).append((psite, ts))
-                # Update the beta counts
                 beta_counts[idx] = 1
-        # If the kinase is not in the full dataframe and we are estimating missing data
-        elif estimate_missing:
-            # Create a synthetic label for the kinase
-            synthetic_label = f"P{synthetic_counter}"
-            synthetic_counter += 1
-            # Get protein time series for this kinase where 'Psite' is empty or NaN
-            protein_level_df = full_df[(full_df['GeneID'] == kinase) & (full_df['Psite'].isna())]
-            if not protein_level_df.empty:
-                synthetic_ts = np.array(protein_level_df.iloc[0][time].values, dtype=np.float64)
-            idx = len(K_list)
-            K_list.append(synthetic_ts)
-            K_index.setdefault(kinase, []).append((synthetic_label, synthetic_ts))
-            beta_counts[idx] = 1
-            synthetic_rows.append(idx)
+        else:
+            baseline = kinase_df.iloc[0]
+            ts = np.array(baseline[time].values, dtype=np.float64)
+            for psite in _network_beta_sites(interact_df, kinase):
+                idx = len(K_list)
+                K_list.append(ts)
+                K_index.setdefault(kinase, []).append((psite, ts))
+                beta_counts[idx] = 1
 
-    # Finalize K_array
-    K_array = np.array(K_list)
+    if not K_list:
+        raise ValueError("No regulator time-series rows could be constructed from input 1 and input 2.")
 
-    return K_index, K_array, beta_counts
-
+    return K_index, np.array(K_list, dtype=np.float64), beta_counts
 
 def _convert_to_sparse(K_array):
     """
@@ -207,7 +306,9 @@ def _init_parameters(
         total_alpha: int,
         lb: float,
         ub: float,
-        kinase_beta_counts: list[int]
+        kinase_beta_counts: list[int],
+        learn_beta: bool = True,
+        gene_kinase_counts: list[int] | None = None,
 ) -> Tuple[NDArray[np.float64], list[tuple[float, float]]]:
     """
     Function to initialize parameters for optimization.
@@ -223,13 +324,29 @@ def _init_parameters(
         bounds (list[tuple]): Bounds for the parameters
 
     """
-    n_beta = int(sum(kinase_beta_counts))
+    n_beta = int(sum(kinase_beta_counts)) if learn_beta else 0
     bounds = [(0.0, 1.0)] * total_alpha + [(lb, ub)] * n_beta
-    alpha_initial: NDArray[np.float64] = np.random.rand(total_alpha)
-    beta_initial: NDArray[np.float64] = (
-        np.random.rand(n_beta) if (lb == 0 and ub == 1)
-        else np.random.uniform(lb, ub, size=n_beta)
-    )
+    alpha_initial: NDArray[np.float64] = np.ones(total_alpha, dtype=np.float64)
+
+    if gene_kinase_counts is not None:
+        alpha_start = 0
+        for count in gene_kinase_counts:
+            count = int(count)
+            alpha_initial[alpha_start:alpha_start + count] = 1.0 / count
+            alpha_start += count
+
+    beta_initial: NDArray[np.float64]
+    if learn_beta:
+        beta_initial = []
+        for count in kinase_beta_counts:
+            count = int(count)
+            if count <= 0:
+                continue
+            beta_initial.extend([1.0 / count] * count)
+        beta_initial = np.asarray(beta_initial, dtype=np.float64)
+    else:
+        beta_initial = np.empty(0, dtype=np.float64)
+
     params_initial: NDArray[np.float64] = np.concatenate([alpha_initial, beta_initial])
     return params_initial, bounds
 
@@ -281,7 +398,7 @@ def _eq_constraint(s, c):
     return f
 
 
-def _build_constraints(opt_method, gene_kinase_counts, unique_kinases, total_alpha, kinase_beta_counts, n_params):
+def _build_constraints(opt_method, gene_kinase_counts, unique_kinases, total_alpha, kinase_beta_counts, n_params, learn_beta=True):
     """
     Function to build constraints for optimization.
 
@@ -298,7 +415,7 @@ def _build_constraints(opt_method, gene_kinase_counts, unique_kinases, total_alp
     """
     if opt_method == "trust-constr":
         n_alpha = len(gene_kinase_counts)
-        n_beta = len(unique_kinases)
+        n_beta = len(unique_kinases) if learn_beta else 0
         total = n_alpha + n_beta
         A = np.zeros((total, n_params))
         row = 0
@@ -307,12 +424,13 @@ def _build_constraints(opt_method, gene_kinase_counts, unique_kinases, total_alp
             A[row, alpha_start:alpha_start + count] = 1.0
             row += 1
             alpha_start += count
-        beta_start = total_alpha
-        for k in range(len(unique_kinases)):
-            cnt = kinase_beta_counts[k]
-            A[row, beta_start:beta_start + cnt] = 1.0
-            row += 1
-            beta_start += cnt
+        if learn_beta:
+            beta_start = total_alpha
+            for k in range(len(unique_kinases)):
+                cnt = kinase_beta_counts[k]
+                A[row, beta_start:beta_start + cnt] = 1.0
+                row += 1
+                beta_start += cnt
         return [LinearConstraint(A, lb=1, ub=1)]
     else:
         cons = []
@@ -324,13 +442,14 @@ def _build_constraints(opt_method, gene_kinase_counts, unique_kinases, total_alp
             })
             alpha_start += count
 
-        beta_start = total_alpha
-        for bc in kinase_beta_counts:
-            cons.append({
-                'type': 'eq',
-                'fun': _eq_constraint(beta_start, bc)
-            })
-            beta_start += bc
+        if learn_beta:
+            beta_start = total_alpha
+            for bc in kinase_beta_counts:
+                cons.append({
+                    'type': 'eq',
+                    'fun': _eq_constraint(beta_start, bc)
+                })
+                beta_start += bc
 
         return cons
 
