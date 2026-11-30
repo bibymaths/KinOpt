@@ -12,7 +12,7 @@
   <a href="https://bibymaths.github.io/KinOpt/"><img alt="Documentation" src="https://img.shields.io/badge/docs-bibymaths.github.io%2FKinOpt-1f2a44"></a>
   <a href="https://pixi.sh"><img alt="Pixi" src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/prefix-dev/pixi/main/assets/badge/v0.json"></a>
   <img alt="Python 3.12" src="https://img.shields.io/badge/python-3.12-3a8fd6">
-  <a href="CITATION.cff"><img alt="License: BSD-3-Clause" src="https://img.shields.io/badge/license-BSD--3--Clause-c4692f"></a>
+  <a href="LICENSE"><img alt="License: BSD-3-Clause" src="https://img.shields.io/badge/license-BSD--3--Clause-c4692f"></a>
   <!-- DOI badge: added after the first Zenodo release mints KinOpt's DOI -->
 </p>
 
@@ -75,6 +75,8 @@ Cite KinOpt with the metadata in [CITATION.cff](CITATION.cff). Each release is a
 
 ## License
 
-BSD-3-Clause (see [CITATION.cff](CITATION.cff)), for research use as described in [TERMS_OF_USE.md](TERMS_OF_USE.md).
-The wordmark outlines come from PKV Sans (Noto Sans, SIL OFL 1.1); see
-[docs/assets/brand/README.md](docs/assets/brand/README.md).
+- **Code:** BSD-3-Clause, see [LICENSE](LICENSE).
+- **Documentation:** CC BY 4.0, see [LICENSE-docs.md](LICENSE-docs.md).
+- **Third-party material** (wordmark font outlines under SIL OFL 1.1, cited figures, dependencies):
+  [THIRD_PARTY.md](THIRD_PARTY.md).
+- Research use and no warranty: [TERMS_OF_USE.md](TERMS_OF_USE.md). Reporting vulnerabilities: [SECURITY.md](SECURITY.md).

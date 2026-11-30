@@ -39,6 +39,7 @@ nav:
   - Home: index.md
   - Reference: reference.md
   - Changelog: CHANGELOG.md
+  - License: license.md
   - Documentation:
       - Architecture & Data Flow: Documentation/architecture.md
       - Configuration Reference: Documentation/configuration.md
@@ -98,4 +99,7 @@ watch:
   - processing
 
 copyright: >
-  Copyright &copy; 2025 <a href="https://bibymaths.github.io">Abhinav Mishra</a>.
+  Copyright &copy; 2025-2026 <a href="https://bibymaths.github.io">Abhinav Mishra</a>.
+  Code: <a href="https://github.com/bibymaths/KinOpt/blob/main/LICENSE">BSD-3-Clause</a>.
+  Documentation: <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
+  (<a href="license.html">details</a>).

@@ -32,9 +32,10 @@ Users are solely responsible for:
 
 ## Third-Party Dependencies
 
-`KinOpt` relies on third-party open-source packages (see `pixi.toml` for
-the full dependency list). Users are responsible for complying with the licenses
-of all transitive dependencies.
+`KinOpt` relies on third-party open-source packages (see `pixi.toml` and
+`pyproject.toml` for the dependency lists, and [THIRD_PARTY.md](THIRD_PARTY.md)
+for third-party material and licenses). Users are responsible for complying with
+the licenses of all transitive dependencies.
 
 ## Data Responsibility
 
@@ -49,4 +50,6 @@ metadata in [CITATION.cff](CITATION.cff).
 
 ## License
 
-Use of this software is governed by the [BSD-3-Clause License](LICENSE).
+Use of the source code is governed by the [BSD-3-Clause License](LICENSE). The
+documentation is licensed under CC BY 4.0 ([LICENSE-docs.md](LICENSE-docs.md)).
+Third-party material keeps its own license ([THIRD_PARTY.md](THIRD_PARTY.md)).

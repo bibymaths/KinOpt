@@ -2,13 +2,14 @@
 
 ## Supported Versions
 
-Only the current `main` branch is actively maintained. No long-term support is
-provided for older commits or tagged releases at this time.
+Security fixes go into the `main` branch and the latest release. No long-term
+support is provided for older releases.
 
-| Version / Branch | Supported |
-|------------------|-----------|
-| `main` (latest)  | ✅ Yes    |
-| Older releases   | ❌ No     |
+| Version / Branch          | Supported |
+|---------------------------|-----------|
+| `main`                    | ✅ Yes    |
+| Latest release (0.10.x)   | ✅ Yes    |
+| Older releases and commits| ❌ No     |
 
 ## Reporting a Vulnerability
 
@@ -45,8 +46,11 @@ channel.
 This security policy covers:
 
 - Python source code in the repository.
-- GitHub Actions workflows (`.github/workflows/`).
-- Pixi environment and dependency configuration (`pixi.toml`, `pixi.lock`).
+- GitHub Actions workflows (`.github/workflows/`), including the release
+  workflow that publishes GitHub releases and the `kinopt` package on PyPI.
+- The `kinopt` package as published on PyPI.
+- Pixi environment and dependency configuration (`pixi.toml`, `pixi.lock`) and
+  package metadata (`pyproject.toml`).
 - Documentation deployment configuration.
 - Reproducibility and configuration files.
 
