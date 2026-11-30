@@ -137,7 +137,7 @@ def main():
         logger.info(f"Copied results workbook to {copied}")
 
     # Constraint checks (kinopt.optimality) and fit analysis (kinopt.fitanalysis) of the written workbook.
-    post_optimization_results()
+    post_optimization_results(beta_bounds=(lb, ub))
     optimization_performance()
 
     organize_output_files(OUT_DIR)

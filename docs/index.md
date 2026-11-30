@@ -46,7 +46,7 @@ The model, the constraints and the solver options are described in
   as hard constraints (`scipy-slsqp`), with 64 starts. Penalty-based JAX/JAXopt methods are available as approximate
   options.
 - `kinopt.fitanalysis` contains post-fit analysis helpers.
-- `kinopt.optimality` contains KKT, feasibility, and diagnostic utilities.
+- `kinopt.optimality` checks the constraints of a results workbook and summarizes residuals and observed values.
 
 The evolutionary submodule `kinopt.evol` was removed and is not part of KinOpt.
 
@@ -91,7 +91,7 @@ The equivalent direct Python entry points are:
 PYTHONPATH=. python -m kinopt.local
 ```
 
-The fit analysis (`kinopt.fitanalysis`) and the KKT diagnostics (`kinopt.optimality`) run at the end of each
+The fit analysis (`kinopt.fitanalysis`) and the constraint check (`kinopt.optimality`) run at the end of each
 `kinopt.local` run.
 
 See the [Configuration Reference](Documentation/configuration.md) for settings and command-line options, and the

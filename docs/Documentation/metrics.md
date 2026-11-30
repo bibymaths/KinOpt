@@ -37,10 +37,11 @@ written the results workbook.
 
 ---
 
-## Optimality Diagnostics
+## Constraint check
 
-`kinopt.optimality` contains utilities for KKT and feasibility checks. These diagnostics help identify constraint
-violations and summarize whether fitted parameters satisfy expected optimization conditions.
+`kinopt.optimality` checks the results against the constraints (sums to one and bounds, within a tolerance of
+1e-10), logs any violation, and summarizes the residuals and the observed values. It computes no KKT conditions
+and no sensitivities.
 
 ---
 

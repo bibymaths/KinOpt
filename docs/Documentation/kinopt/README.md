@@ -106,5 +106,6 @@ on that run's workbook. To run it again on an existing results folder, call
 
 ## `kinopt.optimality`
 
-`kinopt.optimality` contains KKT and feasibility diagnostics (constraint violations, sensitivity) used to inspect
+`kinopt.optimality` checks the results against the constraints within a tolerance (Σα = 1 per site, Σβ = 1 per
+kinase, 0 ≤ α ≤ 1, β within its bounds) and summarizes residuals and observed values, used to inspect
 optimization results after a run.
