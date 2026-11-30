@@ -1,3 +1,9 @@
+"""Local optimization drivers for kinopt.local.
+
+``run_optimization`` runs one fit with SciPy SLSQP (hard constraints, the default ``scipy-slsqp``) or a
+JAXopt solver (quadratic constraint penalty); ``multistart_run_optimization`` runs many starts in parallel
+and selects the best.
+"""
 import time
 import numpy as np
 import jax
@@ -12,18 +18,33 @@ from kinopt.local.config.logconf import setup_logger
 logger = setup_logger()
 jax.config.update("jax_enable_x64", True)
 
+# A start is feasible when its constraint violation (sum of squared residuals) is at most CONSTRAINT_TOL.
 CONSTRAINT_TOL = 1e-8
+# JAXopt stopping tolerance; also the convergence test on the final solver error.
 OPT_SUCCESS_TOL = 1e-4
 MAXITER = 200000
+# Weight of the quadratic constraint penalty in the JAXopt methods.
 PENALTY_WEIGHT = 1e4
 SLSQP_MAXITER = 20000  # as in the SciPy SLSQP backend of phoskintime@6eb04fa
 
 
 def _run_scipy_slsqp(obj_fun, params_initial, bounds, constraints):
-    """
-    SciPy SLSQP with the equality constraints and bounds as hard constraints (no penalty), as used for the
-    shipped KinOpt workbook. The objective is the same JAX function, jitted; gradients by finite differences
-    (SciPy default, as before).
+    """Minimize with SciPy SLSQP, treating the equality constraints and bounds as hard constraints.
+
+    This is the method used for the shipped KinOpt workbook. The objective is the same JAX function,
+    jitted; SciPy computes the gradients by finite differences.
+
+    Args:
+        obj_fun (callable): Objective function of the parameter vector.
+        params_initial (ndarray): Starting parameter vector.
+        bounds (list of tuple): One ``(low, high)`` pair per parameter.
+        constraints (list): SciPy-style constraint dicts (``{'type': 'eq', 'fun': f}``).
+
+    Returns:
+        tuple: ``(res, x)``. ``res`` is the SciPy ``OptimizeResult`` with ``fun`` re-evaluated at ``x``
+        and two added fields: ``constr_violation`` (sum of squared equality residuals plus squared bound
+        violations) and ``maxcv`` (largest absolute residual or bound violation). ``x`` is the solution
+        as a float64 NumPy array.
     """
     obj_jit = jax.jit(obj_fun)
 
@@ -46,19 +67,40 @@ def _run_scipy_slsqp(obj_fun, params_initial, bounds, constraints):
 
 
 def run_optimization(obj_fun, params_initial, opt_method, bounds, constraints):
-    """
-    Run optimization using the specified method.
+    """Run one local optimization with the given method.
+
+    Methods (case-insensitive):
+
+    - ``scipy-slsqp``: SciPy SLSQP with hard constraints (see ``_run_scipy_slsqp``).
+    - ``l-bfgs-b`` / ``lbfgs-b`` / ``lbfgsb``, and ``slsqp`` / ``trust-constr`` / ``trust_constr``:
+      JAXopt ``LBFGSB`` within the bounds on the penalized loss.
+    - ``projected-gradient`` / ``projected_gradient``: JAXopt ``ProjectedGradient`` with box projection.
+    - ``non-negative`` / ``nonnegative``: ``ProjectedGradient`` onto x >= 0 (bounds ignored).
+    - ``unconstrained`` / ``lbfgs-unconstrained``: JAXopt ``LBFGS`` without bounds.
+
+    The JAXopt methods minimize ``obj_fun(x) + PENALTY_WEIGHT * penalty(x)``, where the penalty is the
+    sum of squared equality residuals (and squared negative parts of ``ineq`` constraints), so the
+    sum-to-one constraints hold only approximately. Only dict constraints are penalized; other entries
+    (such as a ``LinearConstraint``) are skipped.
+
+    For the JAXopt methods the returned result mimics a SciPy ``OptimizeResult``: ``x``, ``fun`` (the
+    unpenalized objective), ``success`` (final solver error <= ``OPT_SUCCESS_TOL`` and penalty
+    <= ``CONSTRAINT_TOL``), ``status``, ``message``, ``nit``, ``nfev`` (set to ``nit + 1``, not a count
+    of evaluations), ``constr_violation`` and ``maxcv`` (both the penalty value) and ``jaxopt_state``.
 
     Args:
-        obj_fun: Objective function to minimize.
-        params_initial: Initial parameters for the optimization.
-        opt_method: Optimization method to use (e.g., 'SLSQP', 'trust-constr').
-        bounds: Bounds for the parameters.
-        constraints: Constraints for the optimization.
+        obj_fun (callable): Objective function of the parameter vector; must be JAX-traceable for the JAXopt methods.
+        params_initial (ndarray): Starting parameter vector.
+        opt_method (str): Method name (see above).
+        bounds (list of tuple): One ``(low, high)`` pair per parameter.
+        constraints (list): SciPy-style constraint dicts ``{'type': 'eq' | 'ineq', 'fun': f}``.
 
     Returns:
-        result: Result of the optimization.
-        optimized_params: Optimized parameters.
+        tuple: ``(result, optimized_params)``: the result object and the solution as a NumPy array.
+
+    Raises:
+        ValueError: The method or a constraint type is not supported.
+        TypeError: A constraint function cannot be evaluated on a JAX array.
     """
     method = str(opt_method).strip().lower()
     if method == "scipy-slsqp":
@@ -68,18 +110,13 @@ def run_optimization(obj_fun, params_initial, opt_method, bounds, constraints):
     ub = jnp.asarray([b[1] for b in bounds], dtype=jnp.float64)
 
     def loss(x):
-        # Keep JAX tracers alive for gradient-based solvers.
-        # obj_fun must be JAX-compatible when called inside JAXopt.
+        # obj_fun must stay JAX-traceable here so JAXopt can differentiate it.
         return jnp.asarray(obj_fun(x), dtype=jnp.float64)
 
     def _constraint_penalty_jax(x):
-        """
-        JAX-compatible quadratic penalty for scipy-style constraints.
+        """Return the quadratic constraint penalty as a traceable JAX scalar.
 
-        Important:
-        Constraint functions must accept a JAX array and must not force
-        conversion to NumPy internally. If a constraint function is still
-        NumPy-only, it must be rewritten before it can be used by JAXopt.
+        Constraint functions must accept a JAX array and must not convert it to NumPy.
         """
         if not constraints:
             return jnp.array(0.0, dtype=jnp.float64)
@@ -113,10 +150,7 @@ def run_optimization(obj_fun, params_initial, opt_method, bounds, constraints):
         return penalty
 
     def _constraint_penalty_numpy(x):
-        """
-        Non-traced constraint penalty for final reporting only.
-        This path can tolerate NumPy-style constraint functions.
-        """
+        """Return the quadratic constraint penalty as a float, for reporting (accepts NumPy-only constraints)."""
         if not constraints:
             return 0.0
 
@@ -147,7 +181,7 @@ def run_optimization(obj_fun, params_initial, opt_method, bounds, constraints):
     result = None
 
     if method in {"l-bfgs-b", "lbfgs-b", "lbfgsb"}:
-        # Closest JAXopt replacement for SciPy L-BFGS-B.
+        # JAXopt counterpart of SciPy L-BFGS-B.
         solver = LBFGSB(
             fun=penalized_loss,
             maxiter=MAXITER,
@@ -157,9 +191,8 @@ def run_optimization(obj_fun, params_initial, opt_method, bounds, constraints):
         x_opt = np.asarray(result.params, dtype=float)
 
     elif method in {"slsqp", "trust-constr", "trust_constr"}:
-        # JAXopt does not provide a direct SLSQP/trust-constr equivalent.
-        # Use box-constrained LBFGSB with quadratic penalties for constraints.
-        # This is closer to smooth constrained optimization than plain projected gradient.
+        # JAXopt has no SLSQP/trust-constr; these names run box-constrained LBFGSB on the penalized loss
+        # (constraints approximate). Use scipy-slsqp for hard constraints.
         solver = LBFGSB(
             fun=penalized_loss,
             maxiter=MAXITER,
@@ -169,8 +202,6 @@ def run_optimization(obj_fun, params_initial, opt_method, bounds, constraints):
         x_opt = np.asarray(result.params, dtype=float)
 
     elif method in {"projected-gradient", "projected_gradient"}:
-        # Keep projected gradient available explicitly, but do not use it as the default
-        # replacement for all legacy SciPy solvers.
         pg = ProjectedGradient(
             fun=penalized_loss,
             projection=projection_box,
@@ -214,8 +245,7 @@ def run_optimization(obj_fun, params_initial, opt_method, bounds, constraints):
     out.fun = float(obj_fun(x_opt))
     out.success = True
 
-    # SciPy OptimizeResult compatibility for downstream exporter code.
-    # sheetutils.output_results expects these attributes to exist.
+    # OptimizeResult-like attributes; sheetutils.output_results reads success, message, nit, nfev and fun.
     state = result.state if hasattr(result, "state") else None
     iter_num = getattr(state, "iter_num", None) if state is not None else None
     error = getattr(state, "error", None) if state is not None else None
@@ -264,17 +294,17 @@ def run_optimization(obj_fun, params_initial, opt_method, bounds, constraints):
 
 @dataclass
 class StartOutcome:
-    """
-    Outcome of a single optimization start.
+    """Outcome of one start of the multistart optimization.
 
-    :param start_id: ID of the start.
-    :param seed: Seed used for the start.
-    :param result: Result of the optimization.
-    :param optimized_params: Optimized parameters.
-    :param fun: Objective function value.
-    :param success: Whether the optimization was successful.
-    :param constr_violation: Constraint violation.
-    :param runtime_s: Runtime of the optimization.
+    Attributes:
+        start_id: Index of the start.
+        seed: Seed used to sample the starting point.
+        result: Result object returned by ``run_optimization``.
+        optimized_params: Solution vector.
+        fun: Objective value at the solution.
+        success: Success flag of the result.
+        constr_violation: Constraint violation of the result (sum of squared residuals).
+        runtime_s: Wall-clock time of the optimization in seconds.
     """
     start_id: int
     seed: int
@@ -287,16 +317,15 @@ class StartOutcome:
 
 
 def _get_attr(x, name, default=None):
-    """
-    Get attribute or dict item from x by name, with default fallback.
+    """Return attribute ``name`` of ``x``, or the dict item ``x[name]``, or ``default``.
 
     Args:
-        x: Object or dict to get attribute/item from.
-        name: Name of the attribute/item.
-        default: Default value if not found.
+        x (object): Object or dict.
+        name (str): Attribute or key name.
+        default (object): Value returned when neither exists.
 
     Returns:
-        Value of the attribute/item or default.
+        object: The attribute or item value, or ``default``.
     """
     if hasattr(x, name):
         return getattr(x, name)
@@ -306,43 +335,41 @@ def _get_attr(x, name, default=None):
 
 
 def _extract_fun(result):
-    """
-    Extract objective function value from result.
+    """Return the objective value of a result (``fun``, else ``fval``, else ``inf``).
 
     Args:
-        result: Result of the optimization.
+        result (object): Optimizer result object or dict.
+
     Returns:
-        float: Objective function value.
+        float: Objective value.
     """
     fun = _get_attr(result, "fun", None)
     if fun is None:
-        # some optimizers use "fval" or similar
         fun = _get_attr(result, "fval", np.inf)
     return float(fun)
 
 
 def _extract_success(result):
-    """
-    Extract success flag from result.
+    """Return the success flag of a result; ``False`` if it has none.
 
     Args:
-        result: Result of the optimization.
+        result (object): Optimizer result object or dict.
+
     Returns:
         bool: Success flag.
     """
     s = _get_attr(result, "success", None)
     if s is None:
-        # being conservative: treat missing as False
         return False
     return bool(s)
 
 
 def _extract_constr_violation(result):
-    """
-    Extract constraint violation from result.
+    """Return the constraint violation of a result (``constr_violation``, else ``maxcv``, else 0).
 
     Args:
-        result: Result of the optimization.
+        result (object): Optimizer result object or dict.
+
     Returns:
         float: Constraint violation.
     """
@@ -350,19 +377,31 @@ def _extract_constr_violation(result):
     if cv is None:
         cv = _get_attr(result, "maxcv", None)
     if cv is None:
-        # if optimizer doesn’t expose it, we cannot know; default to 0
+        # Unknown violation is reported as 0 (treated as feasible).
         return 0.0
     return float(cv)
 
 
 def _sample_initial(params_initial, bounds, rng, strategy="jitter", jitter_scale=0.15):
-    """
-    Produce a new start point within bounds with minimal assumptions.
+    """Sample a starting point within the bounds.
 
-    strategy:
-      - "jitter": multiplicative jitter around current init, then clip to bounds
-      - "uniform": full random in bounds
-      - "hybrid": mostly jitter, sometimes uniform
+    Strategies:
+
+    - ``"jitter"``: ``params_initial + N(0, jitter_scale) * (ub - lb)``, clipped to the bounds.
+    - ``"uniform"``: uniform within the bounds.
+    - ``"hybrid"``: uniform with probability 0.25, jitter otherwise.
+
+    Any other strategy name uses jitter.
+
+    Args:
+        params_initial (ndarray): Reference parameter vector.
+        bounds (list of tuple): One ``(low, high)`` pair per parameter.
+        rng (numpy.random.Generator): Random generator.
+        strategy (str): Sampling strategy (see above).
+        jitter_scale (float): Standard deviation of the jitter as a fraction of each bound's span.
+
+    Returns:
+        ndarray: The starting point.
     """
     p0 = np.asarray(params_initial, dtype=float).copy()
 
@@ -376,10 +415,8 @@ def _sample_initial(params_initial, bounds, rng, strategy="jitter", jitter_scale
     if strategy == "hybrid":
         if rng.random() < 0.25:
             return rng.uniform(lb, ub)
-        # else fall through to jitter
 
-    # default: jitter
-    # If p0 can be 0, additive jitter is safer than multiplicative-only
+    # Additive jitter scaled by the bound span (works for parameters at 0, unlike multiplicative jitter)
     span = (ub - lb)
     noise = rng.normal(loc=0.0, scale=jitter_scale, size=p0.shape)
     p = p0 + noise * span
@@ -389,23 +426,21 @@ def _sample_initial(params_initial, bounds, rng, strategy="jitter", jitter_scale
 
 def _run_one_start(start_id, seed, obj_fun, params_initial, opt_method, bounds, constraints,
                    init_strategy="hybrid", jitter_scale=0.15):
-    """
-    Run a single optimization start.
+    """Sample a starting point and run one optimization from it.
 
     Args:
-        start_id: ID of the start.
-        seed: Seed for random number generation.
-        obj_fun: Objective function to optimize.
-        params_initial: Initial parameters for optimization.
-        opt_method: Optimization method to use.
-        bounds: Parameter bounds for optimization.
-        constraints: Constraints for optimization.
-        init_strategy: Strategy for sampling initial parameters.
-        jitter_scale: Scale for jittering initial parameters.
+        start_id (int): Index of the start.
+        seed (int): Seed of the generator used by ``_sample_initial``.
+        obj_fun (callable): Objective function of the parameter vector.
+        params_initial (ndarray): Reference parameter vector for the sampling.
+        opt_method (str): Method name passed to ``run_optimization``.
+        bounds (list of tuple): One ``(low, high)`` pair per parameter.
+        constraints (list): SciPy-style constraint dicts.
+        init_strategy (str): Sampling strategy (``"jitter"``, ``"uniform"`` or ``"hybrid"``).
+        jitter_scale (float): Jitter standard deviation as a fraction of each bound's span.
 
     Returns:
-        StartOutcome: Outcome of the optimization start.
-
+        StartOutcome: Result, solution, objective, success, violation and runtime of the start.
     """
     rng = np.random.default_rng(seed)
     p0 = _sample_initial(params_initial, bounds, rng, strategy=init_strategy, jitter_scale=jitter_scale)
@@ -436,35 +471,39 @@ def multistart_run_optimization(obj_fun, params_initial, opt_method, bounds, con
                                 n_starts=24, n_jobs=-1, base_seed=1234,
                                 init_strategy="hybrid", jitter_scale=0.15, prefer_feasible=True,
                                 logger=None):
-    """
-    Runs run_optimization multiple times in parallel and returns (best_result, best_params, outcomes).
+    """Run several optimization starts in parallel and select the best one.
 
-    Selection logic (sophisticated but simple):
-      1) If prefer_feasible: feasible starts (cv <= CONSTRAINT_TOL) first.
-      2) Then success=True first.
-      3) Feasible starts: lowest objective, then smallest violation.
-         Infeasible starts: smallest violation, then lowest objective.
-      4) Then shortest runtime as final tie-breaker.
+    Start ``i`` uses seed ``base_seed + i`` to sample its starting point from ``params_initial``
+    (``_sample_initial``), so every start, including the first, is a perturbed or random point.
+    Starts run with joblib (``loky`` backend).
+
+    Selection with ``prefer_feasible`` (feasible means ``constr_violation <= CONSTRAINT_TOL``):
+
+    1. Feasible starts before infeasible ones.
+    2. Successful starts before unsuccessful ones.
+    3. Feasible: lowest objective, then smallest violation. Infeasible: smallest violation, then lowest
+       objective.
+    4. Shortest runtime.
+
+    Without ``prefer_feasible``: lowest objective, then success, then smallest violation, then runtime.
 
     Args:
-        obj_fun: Objective function to optimize.
-        params_initial: Initial parameters for optimization.
-        opt_method: Optimization method to use (e.g., 'SLSQP', 'trust-constr').
-        bounds: Parameter bounds for optimization.
-        constraints: Constraints for optimization.
-        n_starts: Number of optimization starts to run (default: 24).
-        n_jobs: Number of parallel jobs to run. -1 means use all processors (default: -1).
-        base_seed: Base seed for random number generation (default: 1234).
-        init_strategy: Strategy for sampling initial parameters: 'jitter', 'uniform', or 'hybrid' (default: 'hybrid').
-        jitter_scale: Scale for jittering initial parameters (default: 0.15).
-        prefer_feasible: If True, prefer feasible solutions over infeasible ones (default: True).
-        logger: Logger instance for logging messages (default: None).
+        obj_fun (callable): Objective function of the parameter vector.
+        params_initial (ndarray): Reference parameter vector for the start sampling.
+        opt_method (str): Method name passed to ``run_optimization``.
+        bounds (list of tuple): One ``(low, high)`` pair per parameter.
+        constraints (list): SciPy-style constraint dicts.
+        n_starts (int): Number of starts.
+        n_jobs (int): Number of parallel jobs; -1 uses all cores.
+        base_seed (int): Seed of the first start.
+        init_strategy (str): Sampling strategy: ``"jitter"``, ``"uniform"`` or ``"hybrid"``.
+        jitter_scale (float): Jitter standard deviation as a fraction of each bound's span.
+        prefer_feasible (bool): Rank feasible starts first (see above).
+        logger (logging.Logger): Logger for the multistart summary lines; ``None`` disables them.
 
     Returns:
-        tuple: A tuple containing:
-            - best_result: The optimization result object with the best outcome.
-            - best_params: The optimized parameters corresponding to the best result.
-            - outcomes: List of StartOutcome objects for all optimization starts.
+        tuple: ``(best_result, best_params, outcomes)``: the result object and solution of the selected
+        start, and the ``StartOutcome`` of every start in start order.
     """
     seeds = [base_seed + i for i in range(n_starts)]
 
@@ -479,10 +518,7 @@ def multistart_run_optimization(obj_fun, params_initial, opt_method, bounds, con
         for i in range(n_starts)
     )
 
-    # Rank outcomes
     def key(o: StartOutcome):
-        # feasibility-first: smaller constraint violation preferred
-        # if prefer_feasible, hard-prioritize feasible (cv <= 0 or very small)
         feasible = (o.constr_violation <= CONSTRAINT_TOL)
         if prefer_feasible:
             # Among feasible starts the objective decides; violation only orders infeasible starts
@@ -498,7 +534,6 @@ def multistart_run_optimization(obj_fun, params_initial, opt_method, bounds, con
     best = min(outcomes, key=key)
 
     if logger:
-        # brief summary
         best_feas = best.constr_violation <= CONSTRAINT_TOL
         logger.info(
             f"[Multistart] Best start={best.start_id} seed={best.seed} "

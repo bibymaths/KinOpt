@@ -1,3 +1,5 @@
+"""Prediction model and objective function of the local kinase-weight fit (JAX, float64)."""
+
 import numpy as np
 import jax
 import jax.numpy as jnp
@@ -15,31 +17,43 @@ def _objective(params, P_init, t_max, n,
                total_alpha, kinase_beta_starts, kinase_beta_counts,
                K_data, K_indices, K_indptr,
                time_weights, loss_flag):
-    """
-    Objective function for optimization.
+    """Compute the loss between observed and predicted site series.
 
-    This is the JAX equivalent of the previous Numba implementation. The
-    signature, return value, and numerical logic are preserved, but all
-    differentiable arithmetic now uses ``jax.numpy`` so JAXopt can trace the
-    objective.
+    The prediction for site ``i`` is ``clip(sum_k alpha_ik * sum_j beta_kj * X_kj(t), 0)``, where
+    ``X_kj`` are the kinase rows of the CSR matrix. The arithmetic uses ``jax.numpy`` so the function can
+    be traced and differentiated; the index arrays are host integers, so the Python loops are unrolled
+    at trace time.
+
+    Losses, with ``d = observed - predicted``:
+
+    - 0 (base): ``sum(d**2) / n``
+    - 1 (weighted): ``sum(w_t * d**2) / (n_sites * sum(w_t))``
+    - 2 (softl1): ``sum(2 * (sqrt(1 + 0.5 * d**2) - 1)) / n``
+    - 3 (cauchy): ``sum(log(1 + 0.5 * d**2)) / n``
+    - 4 (arctan): ``sum(arctan(d**2)) / n``
+
+    Any other flag uses the base loss.
 
     Args:
-        params: Parameters for the optimization.
-        P_init: Initial phosphorylation data.
-        t_max: Maximum time points.
-        n: Number of genes.
-        gene_alpha_starts: Starting indices for gene alpha values.
-        gene_kinase_counts: Counts of kinases for each gene.
-        gene_kinase_idx: Indices of kinases for each gene.
-        total_alpha: Total number of alpha parameters.
-        kinase_beta_starts: Starting indices of beta rows per kinase.
-        kinase_beta_counts: Counts of beta rows per kinase.
-        K_data, K_indices, K_indptr: CSR sparse matrix representation.
-        time_weights: Weights for time points.
-        loss_flag: Integer loss selector.
+        params (array): Flat parameter vector: all alpha values, then all beta values.
+        P_init (array): Observed site series, shape (n_sites, >= t_max).
+        t_max (int): Number of time points used.
+        n (int): Divisor of the non-weighted losses (the number of sites when called from
+            ``_objective_wrapper``).
+        gene_alpha_starts (array of int): Offset of each site's first alpha value.
+        gene_kinase_counts (array of int): Number of kinases per site.
+        gene_kinase_idx (array of int): Kinase index (in ``_kinase_order``) of each alpha value.
+        total_alpha (int): Number of alpha values; beta values start at this offset.
+        kinase_beta_starts (array of int): Offset of each kinase's first beta value (and first CSR row).
+        kinase_beta_counts (array of int): Number of beta values (CSR rows) per kinase.
+        K_data (array): CSR data of the kinase series matrix.
+        K_indices (array of int): CSR column indices.
+        K_indptr (array of int): CSR row pointers.
+        time_weights (array): Per-time-point weights, used by the weighted loss.
+        loss_flag (int): Integer loss selector (see above).
 
     Returns:
-        loss_val: Computed scalar loss value.
+        jax.Array: Scalar JAX array with the loss value.
     """
     params = jnp.asarray(params, dtype=jnp.float64)
     P_init = jnp.asarray(P_init, dtype=jnp.float64)
@@ -62,7 +76,7 @@ def _objective(params, P_init, t_max, n,
     n_gene = int(P_init.shape[0])
     n_kinase = int(kinase_beta_starts_np.shape[0])
 
-    # M: kinase x time
+    # M[k, t] = sum_j beta_kj * X_kj(t): kinase activity, (n_kinase, t_max)
     M = jnp.zeros((n_kinase, t_max), dtype=jnp.float64)
 
     for k in range(n_kinase):
@@ -81,7 +95,7 @@ def _objective(params, P_init, t_max, n,
                 vals = K_data[row_start:row_end]
                 M = M.at[k, cols].add(beta_val * vals)
 
-    # pred: gene x time
+    # pred[i, t] = sum_k alpha_ik * M[k, t], (n_sites, t_max)
     pred = jnp.zeros((n_gene, t_max), dtype=jnp.float64)
 
     for i in range(n_gene):
@@ -94,7 +108,7 @@ def _objective(params, P_init, t_max, n,
             kinase_idx = int(gene_kinase_idx_np[alpha_global_idx])
             pred = pred.at[i, :].add(alpha_val * M[kinase_idx, :])
 
-    # Preserve previous clipping behavior in _objective.
+    # Predictions are clipped at 0, as in _estimated_series.
     pred = jnp.clip(pred, 0.0, None)
 
     diff = P_init[:, :t_max] - pred
@@ -105,7 +119,7 @@ def _objective(params, P_init, t_max, n,
 
     if loss_flag == 1:
         weighted = time_weights[:t_max][None, :] * diff * diff
-        # Previous implementation accumulated time weights once per gene.
+        # Normalizer: the time weights summed once per site row.
         total_weight = jnp.sum(time_weights[:t_max]) * n_gene
         return jnp.sum(weighted) / total_weight
 
@@ -121,7 +135,7 @@ def _objective(params, P_init, t_max, n,
         loss_val = jnp.sum(jnp.arctan(diff * diff))
         return loss_val / n
 
-    # Defensive fallback: keep historical default behavior.
+    # Unknown flag: base loss.
     loss_val = jnp.sum(diff * diff)
     return loss_val / n
 
@@ -129,11 +143,26 @@ def _objective(params, P_init, t_max, n,
 def _estimated_series(params, t_max, n, gene_alpha_starts, gene_kinase_counts, gene_kinase_idx,
                       total_alpha, kinase_beta_starts, kinase_beta_counts,
                       K_data, K_indices, K_indptr):
-    """
-    Compute the estimated series based on the parameters and sparse kinase data.
+    """Predict the site time series from a parameter vector.
 
-    This is the JAX equivalent of the previous Numba implementation. The
-    signature, return value, and prediction logic are preserved.
+    Uses the same model as ``_objective``: ``clip(sum_k alpha_ik * sum_j beta_kj * X_kj(t), 0)``.
+
+    Args:
+        params (array): Flat parameter vector: all alpha values, then all beta values.
+        t_max (int): Number of time points.
+        n (int): Number of sites (rows of the prediction).
+        gene_alpha_starts (array of int): Offset of each site's first alpha value.
+        gene_kinase_counts (array of int): Number of kinases per site.
+        gene_kinase_idx (array of int): Kinase index (in ``_kinase_order``) of each alpha value.
+        total_alpha (int): Number of alpha values; beta values start at this offset.
+        kinase_beta_starts (array of int): Offset of each kinase's first beta value (and first CSR row).
+        kinase_beta_counts (array of int): Number of beta values (CSR rows) per kinase.
+        K_data (array): CSR data of the kinase series matrix.
+        K_indices (array of int): CSR column indices.
+        K_indptr (array of int): CSR row pointers.
+
+    Returns:
+        jax.Array: JAX array of shape (n, t_max) with the predicted series.
     """
     params = jnp.asarray(params, dtype=jnp.float64)
     K_data = jnp.asarray(K_data, dtype=jnp.float64)
@@ -191,25 +220,29 @@ def _estimated_series(params, t_max, n, gene_alpha_starts, gene_kinase_counts, g
 def _objective_wrapper(params, P_init_dense, t_max, gene_alpha_starts, gene_kinase_counts,
                        gene_kinase_idx, total_alpha, kinase_beta_starts, kinase_beta_counts,
                        K_data, K_indices, K_indptr, time_weights, loss_type):
-    """
-    Wrapper function for the objective function.
+    """Evaluate the objective for a named loss type.
+
+    Maps ``loss_type`` to the loss flag of ``_objective`` and uses the number of sites as divisor.
 
     Args:
-        params: Parameters for the optimization.
-        P_init_dense: Dense matrix of initial phosphorylation data.
-        t_max: Maximum time points.
-        gene_alpha_starts: Starting indices for gene alpha values.
-        gene_kinase_counts: Counts of kinases for each gene.
-        gene_kinase_idx: Indices of kinases for each gene.
-        total_alpha: Total number of alpha parameters.
-        kinase_beta_starts: Starting indices for kinase beta values.
-        kinase_beta_counts: Counts of beta values for each kinase.
-        K_data, K_indices, K_indptr: Sparse matrix representation of the data.
-        time_weights: Weights for time points (if applicable).
-        loss_type: Type of loss function to use.
+        params (array): Flat parameter vector: all alpha values, then all beta values.
+        P_init_dense (ndarray): Observed site series, shape (n_sites, n_time).
+        t_max (int): Number of time points.
+        gene_alpha_starts (array of int): Offset of each site's first alpha value.
+        gene_kinase_counts (array of int): Number of kinases per site.
+        gene_kinase_idx (array of int): Kinase index of each alpha value.
+        total_alpha (int): Number of alpha values.
+        kinase_beta_starts (array of int): Offset of each kinase's first beta value.
+        kinase_beta_counts (array of int): Number of beta values per kinase.
+        K_data (array): CSR data of the kinase series matrix.
+        K_indices (array of int): CSR column indices.
+        K_indptr (array of int): CSR row pointers.
+        time_weights (array): Per-time-point weights (used only by ``"weighted"``).
+        loss_type (str): One of ``"base"``, ``"weighted"``, ``"softl1"``, ``"cauchy"``, ``"arctan"``; any other
+            value uses ``"base"``.
 
     Returns:
-        loss_val: Computed loss value based on the selected loss function.
+        jax.Array: Scalar JAX array with the loss value.
     """
     mapping = {"base": 0, "weighted": 1, "softl1": 2, "cauchy": 3, "arctan": 4}
     flag = mapping.get(loss_type, 0)

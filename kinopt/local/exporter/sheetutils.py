@@ -1,3 +1,5 @@
+"""Excel workbook and parameter archive export for kinopt.local."""
+
 import pandas as pd
 from kinopt.local.config.constants import TIME_POINTS, OUT_FILE
 from kinopt.local.exporter.helpers import build_genes_data
@@ -9,23 +11,27 @@ logger = setup_logger()
 
 def output_results(P_initial, P_init_dense, P_estimated, residuals, alpha_values, beta_values,
                    result, mse, rmse, mae, mape, r_squared):
-    """
-    Function to output the results of the optimization process.
+    """Log the fit, draw the per-gene plots and write the results workbook.
+
+    Writes ``OUT_FILE`` with the sheets "Alpha Values", "Beta Values", "Summary", "Observed",
+    "Estimated" and "Residuals", and saves fit and residual plots for each gene to ``OUT_DIR``.
+    The "SSE" row of the Summary sheet holds ``result.fun``, the objective value of the selected loss,
+    not the sum of squared errors.
 
     Args:
-        P_initial (dict): Dictionary containing initial phosphorylation data.
-        P_init_dense (ndarray): Dense matrix of initial phosphorylation data.
-        P_estimated (ndarray): Dense matrix of estimated phosphorylation data.
-        residuals (ndarray): Dense matrix of residuals.
-        alpha_values (dict): Dictionary containing optimized alpha values.
-        beta_values (dict): Dictionary containing optimized beta values.
-        result (OptimizeResult): Result object from the optimization process.
-        mse (float): Mean Squared Error of the optimization.
-        rmse (float): Root Mean Squared Error of the optimization.
-        mae (float): Mean Absolute Error of the optimization.
-        mape (float): Mean Absolute Percentage Error of the optimization.
-        r_squared (float): R-squared value of the optimization.
-
+        P_initial (dict): Site data keyed by ``(gene, psite)``, in row order.
+        P_init_dense (ndarray): Observed series, shape (n_sites, n_time).
+        P_estimated (ndarray): Estimated series, shape (n_sites, n_time).
+        residuals (ndarray): Observed minus estimated, shape (n_sites, n_time).
+        alpha_values (dict): Maps ``(gene, psite)`` to ``{kinase: alpha}``.
+        beta_values (dict): Maps ``(kinase, psite)`` to beta.
+        result (object): Optimizer result with ``success``, ``message``, ``nit``, ``nfev`` and ``fun``
+            (SciPy ``OptimizeResult`` or the JAXopt result object of ``run_optimization``).
+        mse (float): Mean squared error.
+        rmse (float): Root mean squared error.
+        mae (float): Mean absolute error.
+        mape (float): Mean absolute percentage error, in percent.
+        r_squared (float): Coefficient of determination.
     """
     logger.info("Optimized Alpha values:")
     for (gene, psite), kinases in alpha_values.items():
@@ -48,7 +54,6 @@ def output_results(P_initial, P_init_dense, P_estimated, residuals, alpha_values
     logger.info(f"MAPE: {mape:.2f}%")
     logger.info(f"R-squared: {r_squared:.2f}")
 
-    # Build a genes_data dictionary from computed metrics.
     genes_data = build_genes_data(P_initial, P_init_dense, P_estimated, residuals)
 
     # For each gene, call the plotting functions.
@@ -83,19 +88,17 @@ def output_results(P_initial, P_init_dense, P_estimated, residuals, alpha_values
 
         timepoints = [f'x{i + 1}' for i in range(P_init_dense.shape[1])]
 
-        # For Observed sheet: use "GeneID" as the column name.
+        # The Observed sheet keys rows by "GeneID"; Estimated and Residuals use "Gene".
         observed_keys_df = pd.DataFrame(list(P_initial.keys()), columns=["GeneID", "Psite"])
         observed_df = pd.DataFrame(P_init_dense, columns=timepoints)
         observed_df = pd.concat([observed_keys_df, observed_df], axis=1)
         observed_df.to_excel(writer, sheet_name="Observed", index=False)
 
-        # For Estimated sheet: use "gene" as the column name.
         estimated_keys_df = pd.DataFrame(list(P_initial.keys()), columns=["Gene", "Psite"])
         estimated_df = pd.DataFrame(P_estimated, columns=timepoints)
         estimated_df = pd.concat([estimated_keys_df, estimated_df], axis=1)
         estimated_df.to_excel(writer, sheet_name="Estimated", index=False)
 
-        # For Residuals sheet: use "gene" as the column name.
         residuals_keys_df = pd.DataFrame(list(P_initial.keys()), columns=["Gene", "Psite"])
         residuals_df = pd.DataFrame(residuals, columns=timepoints)
         residuals_df = pd.concat([residuals_keys_df, residuals_df], axis=1)
@@ -103,12 +106,14 @@ def output_results(P_initial, P_init_dense, P_estimated, residuals, alpha_values
 
 
 def export_params_npz(outcomes, path):
-    """
-    Export the optimized parameters to a compressed npz file.
+    """Save the parameters of all multistart runs to a compressed ``.npz`` file.
+
+    The archive holds ``params`` (n_starts, n_params), ``fun``, ``seed`` and ``start_id`` (one entry per
+    start, in the order of ``outcomes``).
 
     Args:
-         outcomes (list): List of OptimizeResult objects.
-         path (str): Path to save the npz file.
+        outcomes (list): ``StartOutcome`` objects from ``multistart_run_optimization``.
+        path (str | Path): Output file path.
     """
     np.savez_compressed(
         path,

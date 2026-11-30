@@ -1,3 +1,5 @@
+"""Plots and CSV export for kinopt.local: per-gene fits, residual diagnostics and the multistart summary."""
+
 import csv
 from pathlib import Path
 
@@ -15,17 +17,14 @@ from kinopt.local.config.constants import OUT_DIR
 
 
 def format_timepoints(tp, tol=1e-9):
-    """
-    Format timepoints with minimal decimals:
-    - integers -> no decimal
-    - non-integers -> one decimal
+    """Format time points as tick labels: integers without decimals, other values with one decimal.
 
     Args:
-        tp (array-like): Timepoints (list or np.ndarray)
-        tol (float): Tolerance for floating-point integer check
+        tp (array-like): Time points.
+        tol (float): Absolute tolerance for treating a value as an integer.
 
     Returns:
-        list[str]: Formatted labels
+        list[str]: One label per time point.
     """
     tp = np.asarray(tp)
 
@@ -39,15 +38,16 @@ def format_timepoints(tp, tol=1e-9):
 
 
 def plot_fits_for_gene(gene, gene_data, real_timepoints):
-    """
-    Function to plot the observed and estimated phosphorylation levels for each psite of a gene.
+    """Plot observed (dashed, markers) and estimated (solid) series for each site of a gene.
+
+    The left panel shows the first 7 time points; the right panel shows all time points with x ticks from
+    the 10th time point on. Saves ``OUT_DIR/<gene>_fit_.png``.
 
     Args:
-        gene (str): The name of the gene.
-        gene_data (dict): A dictionary containing observed and estimated data for each psite of the gene.
-        real_timepoints (list): A list of timepoints corresponding to the observed and estimated data.
+        gene (str): Gene name.
+        gene_data (dict): Entry of ``build_genes_data`` with ``"psites"``, ``"observed"`` and ``"estimated"``.
+        real_timepoints (array-like): Time points in minutes.
     """
-    # Get colors from Dark2 palette
     cmap = mpl.cm.get_cmap("Dark2")
     # cmap = mpl.cm.get_cmap("Set1")
     # cmap = mpl.cm.get_cmap("Set2")
@@ -56,7 +56,7 @@ def plot_fits_for_gene(gene, gene_data, real_timepoints):
 
     fig, axs = plt.subplots(1, 2, figsize=(16, 8), sharey=True)
 
-    # First 7 timepoints plot
+    # Early time points (first 7)
     short_timepoints = real_timepoints[:7]
     for i, psite in enumerate(gene_data["psites"]):
         axs[0].plot(short_timepoints, gene_data["observed"][i][:7],
@@ -71,7 +71,7 @@ def plot_fits_for_gene(gene, gene_data, real_timepoints):
     axs[0].set_xticklabels(format_timepoints(short_timepoints))
     axs[0].legend(title="Residue_Position", bbox_to_anchor=(1.05, 1), loc='upper left')
 
-    # Full timepoints plot
+    # All time points; ticks only from index 9 on
     xt = real_timepoints[9:]
     for i, psite in enumerate(gene_data["psites"]):
         axs[1].plot(real_timepoints, gene_data["observed"][i],
@@ -93,12 +93,15 @@ def plot_fits_for_gene(gene, gene_data, real_timepoints):
 
 
 def export_outcomes_to_csv(outcomes, csv_path):
-    """
-    Export multistart optimization outcomes to CSV.
+    """Write one CSV row per multistart start, sorted by objective value.
 
-    One row per start, scalar diagnostics only.
+    Columns: ``rank``, ``start_id``, ``seed``, ``fun``, ``delta_from_best``, ``success`` (0/1),
+    ``constr_violation``, ``runtime_s`` and ``param_l2_norm``.
+
+    Args:
+        outcomes (list): ``StartOutcome`` objects from ``multistart_run_optimization``.
+        csv_path (str | Path): Output CSV path.
     """
-    # determine best objective for deltas
     best_fun = min(o.fun for o in outcomes)
 
     rows = []
@@ -124,13 +127,14 @@ def export_outcomes_to_csv(outcomes, csv_path):
 
 
 def plot_cumulative_residuals(gene, gene_data, real_timepoints):
-    """
-    Function to plot the cumulative residuals for each psite of a gene.
+    """Plot the cumulative sum of residuals over time for each site of a gene.
+
+    Saves ``OUT_DIR/<gene>_cumulative_residuals_.png``.
 
     Args:
-        gene (str): The name of the gene.
-        gene_data (dict): A dictionary containing the residuals for each psite of the gene.
-        real_timepoints (list): A list of timepoints corresponding to the observed and estimated data.
+        gene (str): Gene name.
+        gene_data (dict): Entry of ``build_genes_data`` with ``"psites"`` and ``"residuals"``.
+        real_timepoints (array-like): Time points in minutes.
     """
     cmap = plt.get_cmap("tab20")
     colors = [cmap(i % 20) for i in range(len(gene_data["psites"]))]
@@ -151,13 +155,15 @@ def plot_cumulative_residuals(gene, gene_data, real_timepoints):
 
 
 def plot_autocorrelation_residuals(gene, gene_data, real_timepoints):
-    """
-    Function to plot the autocorrelation of residuals for each psite of a gene.
+    """Plot the residual autocorrelation of each site of a gene on one axis.
+
+    Uses ``len(real_timepoints) - 1`` lags and a 97% confidence band (``alpha=0.03``). Saves
+    ``OUT_DIR/<gene>_autocorrelation_residuals_.png``.
 
     Args:
-        gene (str): The name of the gene.
-        gene_data (dict): A dictionary containing the residuals for each psite of the gene.
-        real_timepoints (list): A list of timepoints corresponding to the observed and estimated data.
+        gene (str): Gene name.
+        gene_data (dict): Entry of ``build_genes_data`` with ``"psites"`` and ``"residuals"``.
+        real_timepoints (array-like): Time points; only their number is used.
     """
     plt.figure(figsize=(8, 8))
     for i, psite in enumerate(gene_data["psites"]):
@@ -173,13 +179,14 @@ def plot_autocorrelation_residuals(gene, gene_data, real_timepoints):
 
 
 def plot_histogram_residuals(gene, gene_data, real_timepoints):
-    """
-    Function to plot histograms of residuals for each psite of a gene.
+    """Plot a residual histogram (20 bins, with KDE) for each site of a gene on one axis.
+
+    Saves ``OUT_DIR/<gene>_histogram_residuals_.png``.
 
     Args:
-        gene (str): The name of the gene.
-        gene_data (dict): A dictionary containing the residuals for each psite of the gene.
-        real_timepoints (list): A list of timepoints corresponding to the observed and estimated data.
+        gene (str): Gene name.
+        gene_data (dict): Entry of ``build_genes_data`` with ``"psites"`` and ``"residuals"``.
+        real_timepoints (array-like): Not used.
     """
     cmap = plt.get_cmap("tab20")
     colors = [cmap(i % 20) for i in range(len(gene_data["psites"]))]
@@ -199,13 +206,14 @@ def plot_histogram_residuals(gene, gene_data, real_timepoints):
 
 
 def plot_qqplot_residuals(gene, gene_data, real_timepoints):
-    """
-    Function to plot QQ plots of residuals for each psite of a gene.
+    """Plot normal Q-Q plots of the residuals of each site of a gene on one axis.
+
+    Saves ``OUT_DIR/<gene>_qqplot_residuals_.png`` and closes all figures.
 
     Args:
-        gene (str): The name of the gene.
-        gene_data (dict): A dictionary containing the residuals for each psite of the gene.
-        real_timepoints (list): A list of timepoints corresponding to the observed and estimated data.
+        gene (str): Gene name.
+        gene_data (dict): Entry of ``build_genes_data`` with ``"psites"`` and ``"residuals"``.
+        real_timepoints (array-like): Not used.
     """
     plt.figure(figsize=(8, 8))
     for i, psite in enumerate(gene_data["psites"]):
@@ -228,30 +236,28 @@ def plot_multistart_summary_runtime_overlay(
         cv_col="constr_violation",
         annotate_best=True,
 ):
-    """
-    Read a multistart summary CSV and plot objective vs rank with point color = runtime.
+    """Plot final objective against run rank from a multistart summary CSV, colored by runtime.
 
-    Minimal, information-dense conventions:
-      - x: rank (best -> worst)
-      - y: final objective (fun)
-      - color: runtime in seconds
-      - optional: de-emphasize non-success / infeasible points (if columns exist)
+    If the success or constraint-violation columns exist, points that are unsuccessful or have a
+    violation above 1e-8 are drawn faded. The figure is not closed.
 
     Args:
-        summary_csv (str | Path): Path to the multistart_summary.csv
-        out_path (str | Path | None): If provided, saves the figure (e.g. .png)
-        figsize (tuple): Figure size in inches
-        x_col, y_col, c_col: Column names
-        success_col, cv_col: Optional columns for styling (used if present)
-        annotate_best (bool): Annotate the best run (rank=1 or min fun)
+        summary_csv (str | Path): Path to the CSV written by ``export_outcomes_to_csv``.
+        out_path (str | Path | None): If given, the figure is saved there at 300 dpi.
+        figsize (tuple): Figure size in inches.
+        x_col (str): Column for the x axis (rank).
+        y_col (str): Column for the y axis (objective value).
+        c_col (str): Column for the point color (runtime in seconds).
+        success_col (str): Success column (0/1), used if present.
+        cv_col (str): Constraint-violation column, used if present.
+        annotate_best (bool): Label the best run (rank 1, else the lowest objective) with its value.
 
     Returns:
-        (fig, ax, df): Matplotlib figure/axis and the loaded DataFrame
+        tuple: ``(fig, ax, df)``: the Matplotlib figure and axis and the sorted DataFrame.
     """
     summary_csv = Path(summary_csv)
     df = pd.read_csv(summary_csv)
 
-    # Basic sanitization / sorting
     df = df.sort_values(by=x_col, ascending=True).reset_index(drop=True)
 
     x = df[x_col].to_numpy(dtype=float)
@@ -260,7 +266,7 @@ def plot_multistart_summary_runtime_overlay(
 
     fig, ax = plt.subplots(figsize=figsize)
 
-    # If success/feasibility exists, de-emphasize problematic points without changing structure
+    # Fade unsuccessful or infeasible points when those columns exist
     has_success = success_col in df.columns
     has_cv = cv_col in df.columns
 
@@ -271,7 +277,6 @@ def plot_multistart_summary_runtime_overlay(
         if has_cv:
             ok &= df[cv_col].to_numpy(dtype=float) <= 1e-8
 
-        # Plot "ok" points normally, and "not ok" faintly
         sc_ok = ax.scatter(x[ok], y[ok], c=c[ok], s=28, linewidths=0)
         if (~ok).any():
             ax.scatter(x[~ok], y[~ok], c=c[~ok], s=28, linewidths=0, alpha=0.25)
@@ -282,11 +287,10 @@ def plot_multistart_summary_runtime_overlay(
     cbar = fig.colorbar(sc_ok, ax=ax)
     cbar.set_label("Runtime (s)")
 
-    # Labels: minimal but explicit
     ax.set_xlabel("Run rank")
     ax.set_ylabel("Final objective")
 
-    # Tick strategy: keep it readable for 64+ points
+    # About 8 x ticks for 16 or more runs
     n = len(df)
     if n >= 16:
         step = max(1, n // 8)
@@ -298,10 +302,8 @@ def plot_multistart_summary_runtime_overlay(
     pad = 0.03 * (y_max - y_min) if y_max > y_min else 0.01
     ax.set_ylim(y_min - pad, y_max + pad)
 
-    # Subtle grid for reading slopes
     ax.grid(True, alpha=0.25)
 
-    # Optional annotation of best
     if annotate_best:
         # Prefer rank==1; fallback to min fun
         if (df[x_col] == 1).any():

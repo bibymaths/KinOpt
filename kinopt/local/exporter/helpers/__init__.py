@@ -1,18 +1,21 @@
+"""Helpers for the kinopt.local exporters."""
 from collections import defaultdict
 
 
 def build_genes_data(P_initial, P_init_dense, P_estimated, residuals):
-    """
-    Function to build a dictionary of genes and their corresponding data.
+    """Group the per-site observed, estimated and residual series by gene.
+
+    Row ``i`` of the arrays belongs to the ``i``-th key of ``P_initial``.
 
     Args:
-        P_initial (dict): Dictionary containing initial phosphorylation data.
-        P_init_dense (ndarray): Dense matrix of initial phosphorylation data.
-        P_estimated (ndarray): Dense matrix of estimated phosphorylation data.
-        residuals (ndarray): Dense matrix of residuals.
+        P_initial (dict): Site data keyed by ``(gene, psite)``, in row order.
+        P_init_dense (ndarray): Observed series, shape (n_sites, n_time).
+        P_estimated (ndarray): Estimated series, shape (n_sites, n_time).
+        residuals (ndarray): Observed minus estimated, shape (n_sites, n_time).
+
     Returns:
-        genes_data (dict): Dictionary where each key is a gene and the value is another dictionary
-                           containing psites, observed, estimated, and residuals.
+        defaultdict: Maps each gene to a dict with lists ``"psites"``, ``"observed"``, ``"estimated"`` and
+        ``"residuals"`` (one entry per site of that gene, the series as 1-D arrays).
     """
     genes_data = defaultdict(lambda: {"psites": [], "observed": [], "estimated": [], "residuals": []})
 

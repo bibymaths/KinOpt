@@ -1,3 +1,9 @@
+"""Post-fit analysis pipeline for the KinOpt results workbook.
+
+`optimization_performance` is called at the end of `kinopt.local`. This module has no
+`if __name__ == "__main__"` block, so `python -m kinopt.fitanalysis` (Pixi task `kinopt-fitanalysis`)
+only imports it and runs no analysis.
+"""
 import pandas as pd
 from sklearn.preprocessing import StandardScaler
 
@@ -7,13 +13,18 @@ from kinopt.local.config.constants import OUT_FILE, OUT_DIR
 
 
 def optimization_performance():
-    """
-    Executes the optimization performance analysis pipeline.
+    """Run the post-fit analysis on the results workbook and write plots and tables.
 
-    Args:
-        None
-    Returns:
-        None
+    Reads the sheets 'Alpha Values', 'Beta Values', 'Estimated', 'Observed' and 'Residuals' from `OUT_FILE`,
+    then writes to `OUT_DIR`:
+
+    - goodness-of-fit and KL-divergence plots (`goodnessoffit`);
+    - per-gene PCA and t-SNE plots of the standardized α and β values (`plot_pca`);
+    - parameter distribution and residual plots (`additional_plots`);
+    - `kinase_substrate.csv` with columns KinaseID, TargetID, KinaseActivity (the α value) and
+      PhosphoSiteID (the phosphosite with underscores removed);
+    - `sankey.html`, a Sankey diagram of kinase to substrate α weights (`create_sankey_from_network`);
+    - `top_connections.csv`, the 20 largest α connections (`important_connections`).
     """
 
     file_path = OUT_FILE
@@ -36,7 +47,6 @@ def optimization_performance():
     combined_alpha = alpha_values.rename(columns={'Gene': 'Target', 'Kinase': 'Source', 'Alpha': 'Value'})
     combined_alpha['Type'] = 'Alpha'
     data = combined_alpha.dropna(subset=['Source', 'Target'])
-    # Renaming and transforming columns
     ks = data.rename(columns={
         'Source': 'KinaseID',
         'Target': 'TargetID',
@@ -45,7 +55,6 @@ def optimization_performance():
     })
     # Removing underscores in the 'PhosphoSiteID' column
     ks['PhosphoSiteID'] = ks['PhosphoSiteID'].str.replace('_', '', regex=False)
-    # Keeping only the specified columns
     ks = ks[['KinaseID', 'TargetID', 'KinaseActivity', 'PhosphoSiteID']]
     ks.to_csv(f'{OUT_DIR}/kinase_substrate.csv')
     create_sankey_from_network(output_dir, data, "Phosphorylation Connections")

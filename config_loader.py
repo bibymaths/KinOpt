@@ -1,3 +1,11 @@
+"""Read KinOpt settings from `config.toml`.
+
+`load` returns the settings of one section (for example `[kinopt]`) merged with one of its modes, plus the
+`[paths]` table and the project root. `ensure_dirs` creates the folders named in `[paths]`.
+
+`PhosKinConfig` and `load_config_toml` are carried over from PhosKinTime. They read a `[networkmodel]` section
+that KinOpt's `config.toml` does not contain, so they return the built-in defaults; KinOpt modules do not use them.
+"""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -14,18 +22,19 @@ except ModuleNotFoundError:  # pragma: no cover
 
 
 def _project_root(start: Path | None = None) -> Path:
-    """
-    Find the project root: the first folder with a config.toml, walking upwards from this module's folder (a
-    checkout), then from the working directory (an installed package, run from a project folder).
+    """Find the project root, the first folder upwards that contains `config.toml`.
+
+    Walks upwards from `start` first (in a checkout this finds the repository), then from the working directory
+    (for an installed package run from a project folder).
 
     Args:
-        start: Folder to start the first walk from (default: this module's folder).
+        start: Folder to start the first walk from. If None, the folder of this module is used.
 
     Returns:
-        The root directory of the project.
+        The first folder found that contains `config.toml`.
 
     Raises:
-        FileNotFoundError: No config.toml in either walk.
+        FileNotFoundError: Neither walk finds a `config.toml`.
     """
     start = Path(start or Path(__file__).resolve().parent).resolve()
     cwd = Path.cwd().resolve()
@@ -40,15 +49,17 @@ def _project_root(start: Path | None = None) -> Path:
 
 
 def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
-    """
-    Recursively merge two dictionaries, with override taking precedence.
+    """Merge two dictionaries recursively; values in `override` take precedence.
+
+    Nested dictionaries present in both are merged; any other value in `override` replaces the one in `base`.
+    Neither input is modified.
 
     Args:
-        base (dict[str, Any]): The base dictionary to merge into.
-        override (dict[str, Any]): The dictionary containing overrides.
+        base: Dictionary with the default values.
+        override: Dictionary with the values that take precedence. None is treated as empty.
 
     Returns:
-        dict[str, Any]: The merged dictionary.
+        A new merged dictionary.
     """
     out = dict(base)
     for k, v in (override or {}).items():
@@ -61,15 +72,21 @@ def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any
 
 @lru_cache(maxsize=8)
 def load(mode: str, section: str) -> dict[str, Any]:
-    """
-    Load configuration for a specific mode and section.
+    """Load one section of `config.toml`, merged with the settings of one mode.
+
+    Reads `[<section>]` and deep-merges `[<section>.modes.<mode>]` over it. Results are cached per
+    `(mode, section)`, so later changes to the file are not seen within the same process.
 
     Args:
-        mode (str): The mode to load configuration for.
-        section (str): The section to load configuration for.
+        mode: Mode name under `<section>.modes`, for example `"local"`.
+        section: Top-level table name, for example `"kinopt"`.
 
     Returns:
-        dict[str, Any]: The loaded configuration.
+        The merged settings. The `modes` table itself is kept, and two keys are added: `_paths` (the `[paths]`
+        table) and `_root` (the project root as a string).
+
+    Raises:
+        FileNotFoundError: No `config.toml` is found (see `_project_root`).
     """
     root = _project_root()
     with (root / "config.toml").open("rb") as f:
@@ -86,11 +103,13 @@ def load(mode: str, section: str) -> dict[str, Any]:
 
 
 def ensure_dirs() -> None:
-    """
-    Ensure that the necessary directories exist for the project.
+    """Create the data, results, logs and ODE data folders named in `[paths]` of `config.toml`.
 
-    Returns:
-        None
+    Paths are relative to the project root. Defaults: `data_dir="data"`, `results_dir="results"`,
+    `logs_dir="results/logs"`, `ode_data_dir="data"`. Existing folders are left as they are.
+
+    Raises:
+        FileNotFoundError: No `config.toml` is found (see `_project_root`).
     """
     root = _project_root()
     with (root / "config.toml").open("rb") as f:
@@ -108,15 +127,19 @@ def ensure_dirs() -> None:
     (root / logs_dir).mkdir(parents=True, exist_ok=True)
     (root / ode_data_dir).mkdir(parents=True, exist_ok=True)
 
-# Phokintime Global Config
-# sync with networkmodel/config.py
-# TODO: Both config_loader.py and networkmodel/config.py load overlapping configuration
-# surfaces from config.toml. They should be unified in a future refactor so that
-# networkmodel/config.py imports from config_loader.py rather than duplicating logic.
-# See: https://github.com/bibymaths/phoskintime/issues (technical debt)
+# PhosKinTime global network model configuration, kept from PhosKinTime. It reads the [networkmodel]
+# section, which KinOpt does not use.
 
 @dataclass(frozen=True)
 class PhosKinConfig:
+    """Settings of the PhosKinTime global network model, as read by `load_config_toml`.
+
+    Fields cover input files (`kinase_net`, `tf_net`, `ms_data`, `rna_data`, `phospho_data`,
+    `kinopt_results`, `tfopt_results`), time points, parameter bounds, the model name, ODE solver tolerances,
+    optimizer and loss settings, regularization weights, data scaling and weighting, sensitivity analysis, and
+    metadata. The field `sensitvity_top_curves` is spelled this way in the code.
+    """
+
     kinase_net: str | Path
     tf_net: str | Path
     ms_data: str | Path
@@ -192,6 +215,21 @@ class PhosKinConfig:
 
 
 def load_config_toml(path: str | Path) -> PhosKinConfig:
+    """Read the `[networkmodel]` section of a TOML file into a `PhosKinConfig`.
+
+    Missing keys take built-in defaults. Some settings accept alternative key names (for example `output_dir` or
+    `output_directory`, `lambda_prior` or `regularization.lambda`). Missing phospho data falls back to the `ms`
+    file and missing phospho time points to the protein time points.
+
+    Args:
+        path: Path to the TOML file.
+
+    Returns:
+        The parsed settings.
+
+    Raises:
+        ValueError: An entry in `bounds` is not a two-element list `[min, max]`.
+    """
     path = Path(path)
 
     with path.open("rb") as f:

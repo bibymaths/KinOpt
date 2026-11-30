@@ -1,3 +1,11 @@
+"""Constraint checks and summary statistics on the KinOpt results workbook.
+
+Reads the results workbook written by `kinopt.local` (`OUT_FILE`), checks that α sums to 1 per
+(gene, phosphosite) and β sums to 1 per kinase, summarizes residuals and observed values, logs the summaries
+(also as LaTeX tables), and saves a constraint-violation plot and a per-protein plot of observed-value
+statistics to `OUT_DIR`. Despite the module name, no KKT conditions (stationarity, complementary slackness,
+multipliers) are computed. The entry point is `post_optimization_results`, called at the end of `kinopt.local`.
+"""
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -9,16 +17,15 @@ logger = setup_logger()
 
 
 def generate_latex_table(summary_dict, table_caption, table=None):
-    """
-    Function to generate a LaTeX table from a summary dictionary.
+    """Format a summary dictionary as a two-column LaTeX table (Metric, Value).
 
     Args:
-        summary_dict (dict): Dictionary containing summary data.
-        table_caption (str): Caption for the LaTeX table.
-        table (str): Optional existing LaTeX table to append to.
+        summary_dict (dict): Metric names mapped to values; one table row per entry.
+        table_caption (str): Caption for the table.
+        table (str): Unused.
 
     Returns:
-        str: LaTeX formatted table as a string.
+        str: LaTeX source of a `table` environment with a `tabular` and the caption.
     """
     latex_table = "\n\\begin{table}[H]\n\\centering\n\\begin{tabular}{|l|c|}\\hline\n"
     latex_table += "Metric & Value \\\\ \\hline\n"
@@ -30,14 +37,13 @@ def generate_latex_table(summary_dict, table_caption, table=None):
 
 
 def print_primal_feasibility_results(primal_summary, alpha_violations, beta_violations, logger_obj=None):
-    """
-    Logs the primal feasibility summary and violation details.
+    """Log the primal feasibility summary and the α and β constraint violations at INFO level.
 
     Args:
-        primal_summary (dict): Dictionary containing primal feasibility results.
-        alpha_violations (dict): Dictionary containing alpha constraint violations.
-        beta_violations (dict): Dictionary containing beta constraint violations.
-        logger_obj: Optional logger object to log the information.
+        primal_summary (dict | Series): Summary entries; each key and value is logged on one line.
+        alpha_violations (dict | Series): α sums that differ from 1, keyed by (gene, phosphosite).
+        beta_violations (dict | Series): β sums that differ from 1, keyed by kinase.
+        logger_obj (logging.Logger): Logger to write to. Defaults to the module logger.
     """
     if logger_obj is None:
         logger_obj = logger
@@ -55,14 +61,12 @@ def print_primal_feasibility_results(primal_summary, alpha_violations, beta_viol
 
 
 def print_sensitivity_and_active_constraints(sensitivity_summary, active_constraints_summary, logger_obj=None):
-    """
-    Logs the sensitivity summary and active constraints summary.
+    """Log the sensitivity summary and the active-constraints summary at INFO level.
 
     Args:
-        sensitivity_summary (dict): Dictionary containing sensitivity analysis results.
-        active_constraints_summary (dict): Dictionary containing active constraints summary.
-        logger_obj: Optional logger object to log the information.
-
+        sensitivity_summary (dict): Summary entries; each key and value is logged on one line.
+        active_constraints_summary (dict): Summary entries; each key and value is logged on one line.
+        logger_obj (logging.Logger): Logger to write to. Defaults to the module logger.
     """
     if logger_obj is None:
         logger_obj = logger
@@ -75,17 +79,17 @@ def print_sensitivity_and_active_constraints(sensitivity_summary, active_constra
 
 
 def plot_constraint_violations(alpha_violations, beta_violations, out_dir):
-    """
-    Function to plot constraint violations for alpha and beta values.
-    It creates a stacked bar plot showing the violations for each protein.
-    The top 5 proteins with the highest violations are highlighted in red.
+    """Plot α and β constraint violations per protein as a stacked bar chart.
+
+    Absolute α violations are summed per gene; β violations are matched to the same gene names (0 where
+    a gene has no β entry). Bars are sorted by total violation. Saves `constraint_violations.png` in `out_dir`.
 
     Args:
-        alpha_violations (pd.Series): Series containing alpha constraint violations.
-        beta_violations (pd.Series): Series containing beta constraint violations.
-        out_dir (str): Directory to save the plot.
+        alpha_violations (Series): α sums that differ from 1, indexed by ('Gene', 'Psite').
+        beta_violations (Series): β sums that differ from 1, indexed by kinase.
+        out_dir (str | Path): Directory to save the plot in.
     """
-    # Group and combine violations
+    # Kinases without a matching gene in the alpha index are dropped by the reindex.
     alpha_violations_abs = alpha_violations.abs().groupby('Gene').sum()
     beta_violations_abs = beta_violations.abs().reindex(alpha_violations_abs.index, fill_value=0)
     combined = pd.DataFrame({
@@ -101,7 +105,8 @@ def plot_constraint_violations(alpha_violations, beta_violations, out_dir):
     bar_beta = plt.bar(combined.index, combined["Beta Violations"], bottom=combined["Alpha Violations"],
                        color='lightgreen', label=r'$\beta$')
 
-    # Highlight top violations in red
+    # Intended to colour the 5 largest totals red, but bar.get_x() is a float position, not a protein name,
+    # so no bar matches and none is recoloured.
     for bar in bar_alpha:
         if bar.get_x() in top_proteins:
             bar.set_color('red')
@@ -119,16 +124,15 @@ def plot_constraint_violations(alpha_violations, beta_violations, out_dir):
 
 
 def plot_sensitivity_analysis(sensitivity_analysis, out_dir):
-    """
-    Function to plot sensitivity analysis results.
-    It creates a horizontal bar plot showing the mean, max, and min sensitivity for each protein.
+    """Plot per-protein min, mean and max "sensitivity" as stacked horizontal bars.
+
+    The values are averaged over the phosphosites of each gene ('GeneID'). The three bars are stacked end to
+    end, so each segment's length, not its end position, is the value. Saves `sensitivity.png` in `out_dir`.
 
     Args:
-        sensitivity_analysis (pd.DataFrame): DataFrame containing sensitivity analysis results.
-        out_dir (str): Directory to save the plot.
-
-    Returns:
-        None
+        sensitivity_analysis (DataFrame): Table with columns 'GeneID', 'Sensitivity Mean', 'Max Sensitivity'
+            and 'Min Sensitivity', as built by `process_excel_results`.
+        out_dir (str | Path): Directory to save the plot in.
     """
     summary = sensitivity_analysis.groupby("GeneID")[["Sensitivity Mean", "Max Sensitivity", "Min Sensitivity"]].mean()
     summary = summary.sort_values(by="Sensitivity Mean", ascending=True)
@@ -149,33 +153,45 @@ def plot_sensitivity_analysis(sensitivity_analysis, out_dir):
 
 
 def process_excel_results(file_path=OUT_FILE):
-    """
-    Function to process the Excel results file.
-    It reads the alpha and beta values, estimated and observed values,
-    validates normalization constraints, computes residuals and gradients,
-    and generates LaTeX tables for the residuals and sensitivity summaries.
-    It also performs sensitivity analysis and identifies high sensitivity sites.
-    The results are returned as a dictionary.
+    """Read the results workbook, check the α and β constraints and summarize residuals.
+
+    Reads the sheets 'Alpha Values', 'Beta Values', 'Estimated' and 'Observed'. Then:
+
+    - sums α per ('Gene', 'Psite') and β per 'Kinase' and keeps the sums that are not exactly 1;
+    - computes residuals (observed minus estimated, time-point columns from the third column on) and their
+      gradient along time, and logs min/max/mean of both as a LaTeX table;
+    - logs min/max/mean of the observed values as a LaTeX "Sensitivity Summary" table. These "sensitivity"
+      values are statistics of the observed data, not derivatives of the fit;
+    - builds a per-site table of observed mean/max/min and lists sites with any observed value >= 0.75.
 
     Args:
-        file_path (str): Path to the Excel file containing results.
+        file_path (str | Path): Path to the results workbook. Defaults to `OUT_FILE`.
+
     Returns:
-        dict: Dictionary containing the processed results, including alpha and beta values,
-              estimated and observed values, constraint violations, residuals summary,
-              sensitivity summary, and high sensitivity sites.
+        dict: Results with keys:
+
+            - 'alpha_values', 'beta_values', 'estimated_values', 'observed_values' (DataFrame): the sheets read.
+            - 'alpha_constraint_violations' (Series): α sums != 1, indexed by ('Gene', 'Psite').
+            - 'beta_constraint_violations' (Series): β sums != 1, indexed by 'Kinase'.
+            - 'residuals_summary' (dict): max/min/mean of residuals and of their time gradient.
+            - 'sensitivity_summary' (dict): max/min/mean of the observed values.
+            - 'sensitivity_analysis' (DataFrame): per-site 'GeneID', 'Psite', 'Sensitivity Mean',
+              'Max Sensitivity', 'Min Sensitivity' of the observed values.
+            - 'high_sensitivity_sites' (list[tuple]): (gene, phosphosite) pairs with an observed value >= 0.75;
+              a site appears once per time point that passes the threshold.
     """
     alpha_values = pd.read_excel(file_path, sheet_name='Alpha Values')
     beta_values = pd.read_excel(file_path, sheet_name='Beta Values')
     estimated_values = pd.read_excel(file_path, sheet_name='Estimated')
     observed_values = pd.read_excel(file_path, sheet_name='Observed')
 
-    # Validate normalization constraints
+    # Exact float comparison: sums that differ from 1 only by rounding error count as violations.
     alpha_sum = alpha_values.groupby(['Gene', 'Psite'])['Alpha'].sum()
     alpha_violations = alpha_sum[alpha_sum != 1]
     beta_sum = beta_values.groupby(['Kinase'])['Beta'].sum()
     beta_violations = beta_sum[beta_sum != 1]
 
-    # Compute residuals and gradients
+    # The first two columns are gene and phosphosite; the rest are time points.
     observed_matrix = observed_values.iloc[:, 2:].values
     estimated_matrix = estimated_values.iloc[:, 2:].values
     residuals = observed_matrix - estimated_matrix
@@ -207,7 +223,6 @@ def process_excel_results(file_path=OUT_FILE):
         "Min Sensitivity": np.min(observed_matrix, axis=1)
     })
 
-    # Threshold for high sensitivity sites
     high_thresh = 0.75
     high_sites_idx = np.where(observed_matrix >= high_thresh)[0]
     high_sites = [
@@ -231,22 +246,20 @@ def process_excel_results(file_path=OUT_FILE):
 
 
 def post_optimization_results():
-    """
-    Function to process and visualize the results of the optimization.
+    """Run the constraint checks on `OUT_FILE`, save the plots to `OUT_DIR` and log the summaries.
 
-    Args:
-        None
+    Calls `process_excel_results`, saves `constraint_violations.png` and `sensitivity.png` in `OUT_DIR`, and
+    logs the violations and summaries.
+
     Returns:
-        dict: Dictionary containing the processed results, including alpha and beta values,
-              estimated and observed values, constraint violations, residuals summary,
-              sensitivity summary, and high sensitivity sites.
+        dict: The dictionary returned by `process_excel_results`.
     """
     results = process_excel_results()
-    # Plot violation and sensitivity figures
     plot_constraint_violations(results["alpha_constraint_violations"], results["beta_constraint_violations"], OUT_DIR)
     plot_sensitivity_analysis(results["sensitivity_analysis"], OUT_DIR)
 
-    # For demonstration, call the printing functions (you may pass in appropriate summaries)
+    # The α violations are passed as the primal summary and the sensitivity summary is passed twice;
+    # no separate primal-feasibility or active-constraints summary is computed.
     print_primal_feasibility_results(results["alpha_constraint_violations"],
                                      results["alpha_constraint_violations"],
                                      results["beta_constraint_violations"])

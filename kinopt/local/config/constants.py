@@ -1,3 +1,9 @@
+"""Paths, defaults and command-line arguments for kinopt.local.
+
+Values are read once at import from the ``[kinopt]`` table of config.toml merged with
+``[kinopt.modes.local]`` (via ``config_loader.load``).
+Importing the module creates the data, results, logs and ODE data directories if they do not exist.
+"""
 from __future__ import annotations
 
 import argparse
@@ -38,9 +44,15 @@ TIME_POINTS = np.asarray(
 
 
 def parse_args():
-    """
-    kinopt.local CLI.
-    Defaults come from config.toml.
+    """Parse the kinopt.local command-line arguments.
+
+    Defaults come from config.toml (``[kinopt]`` merged with ``[kinopt.modes.local]``).
+
+    Returns:
+        tuple: ``(lower_bound, upper_bound, loss_type, estimate_missing, scaling_method, split_point,
+        seg_points, method, copy_to_ode_data_dir)``. ``lower_bound`` and ``upper_bound`` are the beta
+        bounds; ``estimate_missing`` is a bool; ``seg_points`` is a list of ints for ``segmented``
+        scaling and ``None`` otherwise; ``copy_to_ode_data_dir`` is a bool.
     """
     parser = argparse.ArgumentParser(
         description="PhosKinTime - SLSQP/TRUST-CONSTR Kinase Phosphorylation Optimization Problem prior to ODE Modelling."

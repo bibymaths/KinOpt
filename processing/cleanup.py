@@ -1,3 +1,21 @@
+"""Build the KinOpt input CSV files from raw data files.
+
+Raw files are read from `processing/raw/` (not tracked in git): `CollecTRI.csv`, `input2.csv`
+(kinase-phosphosite interactions), `MS_Gaussian_updated_09032023.csv` (phosphoproteomics time series) and
+`Rout_LimmaTable.csv` (mRNA time series). Outputs are written to `processing/`:
+
+- `input1.csv`: phosphosite time series (fold change), columns `GeneID, Psite, x1..x14`.
+- `input1_wstd.csv`: the same with standard deviations `x1_std..x14_std`.
+- `input2.csv`: copy of the raw kinase-phosphosite interaction file.
+- `input3.csv`: mRNA time series (fold change), columns `GeneID, x1..x9`.
+- `input4.csv`: TF-mRNA interactions, columns `Source, Target`.
+
+Run as a script (`python -m processing.cleanup`) to build all files, replace gene IDs with symbols via
+MyGene.info (network access needed), and copy the results to `kinopt/data/` and `tfopt/data/`.
+
+Importing this module changes the working directory to `processing/` (`os.chdir`), because the outputs are
+written with relative paths.
+"""
 import os 
 import shutil
 import pandas as pd
@@ -10,37 +28,37 @@ from config.logconf import setup_logger
 logger = setup_logger()
  
 
-ROOT = Path(__file__).resolve().parent.parent  # …/phoskintime
+ROOT = Path(__file__).resolve().parent.parent  # repository root
 BASE = Path(__file__).parent  # …/processing
 os.chdir(BASE) 
 
-# Directory where the raw data files should be located
+# Raw input files (not tracked in git).
 base_dir = BASE / "raw"
 
 
 def process_collecttri():
-    """
-    Processes the CollecTRI file to clean and filter mRNA-TF interactions.
-    Removes complex interactions, filters by target genes, and saves the result.
+    """Build the TF-mRNA interaction table `input4.csv` from CollecTRI.
+
+    Reads `raw/CollecTRI.csv`, drops TF complexes (sources starting with `COMPLEX`), keeps the gene symbol
+    columns as `Source` (TF) and `Target` (mRNA), removes empty and duplicate rows, and keeps only targets that
+    appear in the `GeneID` column of `raw/input2.csv`. Writes `input4.csv` and copies `raw/input2.csv` to
+    `input2.csv` in the working directory.
     """
 
-    # Load CollecTRI.csv and keep only the source and target columns
     df = pd.read_csv(os.path.join(base_dir, "CollecTRI.csv"))
 
-    # Remove thr rows that starts with 'COMPLEX' in the source column
-    # Model doesn't support complex interactions, ony single mRNA
+    # The model has no TF complexes, only single TFs.
     df = df[~df['source'].str.startswith('COMPLEX')]
 
     df_readable = df[['source_genesymbol', 'target_genesymbol']].rename(
         columns={'source_genesymbol': 'Source', 'target_genesymbol': 'Target'}
     )
-    # Remove rows with NaN, empty strings or whitespace, and drop duplicates
     df_readable = df_readable.dropna()
     df_readable = df_readable[df_readable['Source'].str.strip() != '']
     df_readable = df_readable[df_readable['Target'].str.strip() != '']
     df_readable = df_readable.drop_duplicates()
 
-    # Load phospho-kinase interaction data and search CollectTRI for same TFs
+    # Genes of the kinase-phosphosite interaction file.
     df_genes = pd.read_csv(os.path.join(base_dir, "input2.csv"))
     df_genes = df_genes[['GeneID']].rename(columns={'GeneID': 'Target'})
     df_genes = df_genes.dropna()
@@ -50,29 +68,24 @@ def process_collecttri():
     # Keep only interactions where Target (mRNAs) is present in input2.csv
     df_readable = df_readable[df_readable['Target'].isin(df_genes['Target'])]
 
-    # Save the cleaned mRNA - TFs interactions to input4.csv
     df_readable.to_csv("input4.csv", index=False)
 
-    # Copy the input2.csv file to the current directory using shutil
     shutil.copy(os.path.join(base_dir, "input2.csv"), "input2.csv")
 
     logger.info("Saved TF-mRNA interactions to input4.csv")
 
 
 def format_site(site):
-    """
-    Formats a phosphorylation site string.
+    """Upper-case the residue part of a phosphosite label.
 
-    If the input is NaN or an empty string, returns an empty string.
-    If the input contains an underscore ('_'), splits the string into two parts,
-    converts the first part to uppercase, and appends the second part unchanged.
-    Otherwise, converts the entire string to uppercase.
+    For labels with an underscore (for example `s_15`), only the part before the first underscore is
+    upper-cased (`S_15`); other labels are upper-cased completely.
 
     Args:
-        site (str): The phosphorylation site string to format.
+        site (str): Phosphosite label, or NaN.
 
     Returns:
-        str: The formatted phosphorylation site string.
+        str: The formatted label, or an empty string for NaN or empty input.
     """
     if pd.isna(site) or site == '':
         return ''
@@ -84,19 +97,22 @@ def format_site(site):
 
 
 def process_msgauss():
-    """
-    Processes the MS Gaussian data file to generate time series data.
+    """Build the phosphosite time series `input1.csv` from the MS Gaussian table.
+
+    Reads `raw/MS_Gaussian_updated_09032023.csv`, converts `predict_mean` (log2 fold change) to fold change
+    `2**predict_mean`, and pivots to one row per `(GeneID, Psite)` with time points `unit_time` 0-13 as
+    columns `x1..x14`. Keeps rows whose site starts with `Y_`, `S_` or `T_`, or has no site (protein level),
+    and writes them to `input1.csv`.
     """
 
-    # Load the MS_Gaussian file
     df = pd.read_csv(os.path.join(base_dir, "MS_Gaussian_updated_09032023.csv"))
 
     df['Psite'] = df['site'].fillna('').astype(str)
 
-    # Compute 2^(predict_mean) - FC
+    # Fold change from log2 fold change.
     df['predict_trans'] = 2 ** df['predict_mean']
 
-    # log2FC
+    # To keep log2 fold change instead:
     # df['predict_trans'] = df['predict_mean']
 
     # Pivot so that each (GeneID, Psite) pair has time series values per unit_time (0-13)
@@ -112,7 +128,7 @@ def process_msgauss():
     pivot_df.rename(columns=new_names, inplace=True)
     pivot_df['Psite'] = pivot_df['Psite'].apply(format_site)
 
-    # Save the cleaned time series to input1.csv
+    # Unfiltered table; overwritten by the filtered one below.
     pivot_df.to_csv("input1.csv", index=False)
 
     # Filter to keep only rows where 'Psite' starts with Y_, S_, T_, or is empty
@@ -126,16 +142,19 @@ def process_msgauss():
 
 
 def process_msgauss_std():
-    """
-    Processes the MS Gaussian data file to compute transformed means and standard deviations.
+    """Build `input1_wstd.csv`: phosphosite fold changes with their standard deviations.
+
+    Reads `raw/MS_Gaussian_updated_09032023.csv`, converts `predict_mean` to fold change `2**predict_mean`
+    and propagates `predict_std` to the fold-change scale. Writes one row per `(GeneID, Psite)` with columns
+    `x1..x14` and `x1_std..x14_std`, keeping the same sites as `process_msgauss`.
     """
     df = pd.read_csv(os.path.join(base_dir, "MS_Gaussian_updated_09032023.csv"))
     df['Psite'] = df['site'].fillna('').astype(str)
 
-    # FC
+    # Fold change from log2 fold change.
     df['predict_trans'] = 2 ** df['predict_mean']
 
-    # log2FC
+    # To keep log2 fold change instead:
     # df['predict_trans'] = df['predict_mean']
 
     # Error propagation: sigma_y = 2^(x) * ln(2) * sigma_x
@@ -167,18 +186,18 @@ def process_msgauss_std():
     # Filter to keep only rows where 'Psite' starts with Y_, S_, T_, or is empty
     result = result[result['Psite'].str.startswith(('Y_', 'S_', 'T_')) | (result['Psite'] == '')]
 
-    # Save to input1_wstd.csv
     result.to_csv("input1_wstd.csv", index=False)
 
     logger.info("Saved MS Gaussian time-series with standard deviations to input1_wstd.csv")
 
 
 def process_routlimma():
-    """
-    Processes the Rout Limma table to generate time series data for mRNA.
+    """Build the mRNA time series `input3.csv` from the Rout limma table.
+
+    Reads `raw/Rout_LimmaTable.csv`, keeps `GeneID` and the nine contrasts from 4 min to 16 h against control,
+    renames them `x1..x9`, converts the log2 fold changes to fold changes `2**value`, and writes `input3.csv`.
     """
 
-    # Load Rout_LimmaTable.csv and select desired columns
     df = pd.read_csv(os.path.join(base_dir, "Rout_LimmaTable.csv"))
     selected_cols = [
         'GeneID',
@@ -201,59 +220,57 @@ def process_routlimma():
     }
     df_new = df_new.rename(columns=rename_mapping)
 
-    # Convert each value in x1 to x9 as 2^(value)
+    # Fold change from log2 fold change.
     for col in rename_mapping.values():
 
-        # FC
         df_new[col] = 2 ** df_new[col]
 
-        # log2FC
+        # To keep log2 fold change instead:
         # df_new[col] = df_new[col]
 
-    # Save the resulting time series to input3.csv
     df_new.to_csv("input3.csv", index=False)
 
     logger.info("Saved Rout Limma time series - mRNA to input3.csv")
 
 
 def update_gene_symbols(filename):
-    """
-    Updates the GeneID column in a CSV file by mapping GeneIDs to gene/protein symbols.
+    """Replace the gene IDs in a CSV file's `GeneID` column with gene symbols, in place.
+
+    Queries MyGene.info for human genes (scopes Ensembl gene, Entrez gene and symbol; network access needed).
+    IDs without a hit are kept unchanged. The file is overwritten.
 
     Args:
-        filename (str): The path to the CSV file to be updated. The file must contain a 'GeneID' column.
+        filename (str): Path to a CSV file with a `GeneID` column.
     """
     df = pd.read_csv(filename)
     df['GeneID'] = df['GeneID']
     unique_gene_ids = list(df["GeneID"].unique())
 
-    # Initialize MyGeneInfo client and query in bulk.
+    # One bulk query for all unique IDs.
     mg = mygene.MyGeneInfo()
     query_results = mg.querymany(unique_gene_ids,
                                  scopes='ensembl.gene,entrezgene,symbol',
                                  species='human',
                                  as_dataframe=True)
 
-    # Filter out not found results if available.
+    # The 'notfound' column only exists when some IDs had no hit.
     if 'notfound' in query_results.columns:
         query_results = query_results[query_results['notfound'] != True]
 
-    # Build the mapping dictionary from queried GeneIDs to gene symbols.
+    # Query results are indexed by the queried ID as a string.
     mapping = query_results['symbol'].to_dict()
 
     def map_geneid(geneid):
-        """
-        Maps a single GeneID to its corresponding gene/protein symbol.
+        """Map one gene ID to its symbol.
 
         Args:
-            geneid (str): The GeneID to be mapped.
+            geneid: Gene ID to look up.
 
         Returns:
-            str: The corresponding gene/protein symbol if found, otherwise the original GeneID.
+            The gene symbol, or `geneid` unchanged if there was no hit.
         """
         return mapping.get(str(geneid), geneid)
 
-    # Use ThreadPoolExecutor with tqdm to parallelize mapping.
     with concurrent.futures.ThreadPoolExecutor() as executor:
         results = list(tqdm(executor.map(map_geneid, df["GeneID"]), total=len(df["GeneID"]),
                             desc=f"Processing {filename}"))
@@ -264,18 +281,20 @@ def update_gene_symbols(filename):
 
 
 def move_processed_files():
-    """
-    Moves or copies processed files to their respective directories.
+    """Copy the processed input files to the optimizer data folders, then delete them from `processing/`.
+
+    Copies `input1.csv` and `input2.csv` to `kinopt/data/`, and `input1.csv`, `input3.csv` and `input4.csv` to
+    `tfopt/data/` (created if missing; `tfopt` is a PhosKinTime module that is not part of this repository).
+    Missing files are logged and skipped. Files copied at least once are then removed from `processing/`;
+    `input1_wstd.csv` is not moved.
     """
 
-    # Create a new directory if it doesn't exist
     tf_data_dir = ROOT / "tfopt" / "data"
     kin_data_dir = ROOT / "kinopt" / "data"
 
     os.makedirs(tf_data_dir, exist_ok=True)
     os.makedirs(kin_data_dir, exist_ok=True)
 
-    # List of files to move
     kinopt_files = [
         "input1.csv",
         "input2.csv"
@@ -318,7 +337,7 @@ def move_processed_files():
 
 if __name__ == "__main__":
 
-    # 1. Process CollectTRI - TF interactions with mRNA
+    # 1. Process CollecTRI - TF interactions with mRNA
     process_collecttri()
 
     # 2. Process MS Gaussian - Time series data with proteins and its phosphorylation sites
@@ -331,8 +350,7 @@ if __name__ == "__main__":
     # 4. Process Rout Limma - Time series data mRNA
     process_routlimma()
 
-    # List of files to update
-    # (all except input2.csv and input4.csv) - has symbols already
+    # Files whose GeneID column holds IDs; input2.csv and input4.csv already use symbols.
     replace_ID_to_Symbol = [
         "input1.csv",
         "input1_wstd.csv",
@@ -343,11 +361,10 @@ if __name__ == "__main__":
     for file in replace_ID_to_Symbol:
         update_gene_symbols(file)
 
-    # 6. Move processed files to the appropriate directories
-    # You need to manually put input2.csv in ./kinopt/data/ (if not already there)
+    # 6. Move processed files to kinopt/data/ and tfopt/data/
     move_processed_files()
 
-    # 7. Print clickable hyperlinks for key output files
+    # 7. Log file:// links to the output files
     kinopt_outputs = [
         ROOT / "kinopt" / "data" / "input1.csv",
         ROOT / "kinopt" / "data" / "input2.csv"
