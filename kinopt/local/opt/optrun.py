@@ -6,6 +6,7 @@ from jaxopt import LBFGS, LBFGSB, ProjectedGradient
 from jaxopt.projection import projection_box, projection_non_negative
 from dataclasses import dataclass
 from joblib import Parallel, delayed
+from scipy.optimize import minimize
 from kinopt.local.config.logconf import setup_logger
 
 logger = setup_logger()
@@ -15,6 +16,33 @@ CONSTRAINT_TOL = 1e-8
 OPT_SUCCESS_TOL = 1e-4
 MAXITER = 200000
 PENALTY_WEIGHT = 1e4
+SLSQP_MAXITER = 20000  # as in the SciPy SLSQP backend of phoskintime@6eb04fa
+
+
+def _run_scipy_slsqp(obj_fun, params_initial, bounds, constraints):
+    """
+    SciPy SLSQP with the equality constraints and bounds as hard constraints (no penalty), as used for the
+    shipped KinOpt workbook. The objective is the same JAX function, jitted; gradients by finite differences
+    (SciPy default, as before).
+    """
+    obj_jit = jax.jit(obj_fun)
+
+    def f(x):
+        return float(obj_jit(jnp.asarray(x, dtype=jnp.float64)))
+
+    res = minimize(f, np.asarray(params_initial, dtype=np.float64), method="SLSQP",
+                   bounds=bounds, constraints=constraints, options={"maxiter": SLSQP_MAXITER})
+    x = np.asarray(res.x, dtype=np.float64)
+    eq = np.array([float(c["fun"](x)) for c in constraints if c.get("type", "eq") == "eq"])
+    lb = np.array([b[0] for b in bounds], dtype=np.float64)
+    ub = np.array([b[1] for b in bounds], dtype=np.float64)
+    bound_violation = np.maximum(np.maximum(lb - x, x - ub), 0.0)
+    # Same measure as the JAXopt paths (sum of squared equality residuals); maxcv is the largest residual.
+    res.constr_violation = float(np.sum(eq * eq) + np.sum(bound_violation ** 2))
+    res.maxcv = float(max(np.max(np.abs(eq), initial=0.0), np.max(bound_violation, initial=0.0)))
+    res.fun = f(x)
+    res.success = bool(res.success)
+    return res, x
 
 
 def run_optimization(obj_fun, params_initial, opt_method, bounds, constraints):
@@ -33,6 +61,8 @@ def run_optimization(obj_fun, params_initial, opt_method, bounds, constraints):
         optimized_params: Optimized parameters.
     """
     method = str(opt_method).strip().lower()
+    if method == "scipy-slsqp":
+        return _run_scipy_slsqp(obj_fun, params_initial, bounds, constraints)
     x0 = jnp.asarray(params_initial, dtype=jnp.float64)
     lb = jnp.asarray([b[0] for b in bounds], dtype=jnp.float64)
     ub = jnp.asarray([b[1] for b in bounds], dtype=jnp.float64)
@@ -172,7 +202,7 @@ def run_optimization(obj_fun, params_initial, opt_method, bounds, constraints):
     else:
         raise ValueError(
             f"Unsupported local solver '{opt_method}'. "
-            "Supported: L-BFGS-B/lbfgsb, SLSQP/trust-constr via LBFGSB+penalty, "
+            "Supported: scipy-slsqp (SciPy SLSQP, hard constraints), L-BFGS-B/lbfgsb, SLSQP/trust-constr via LBFGSB+penalty, "
             "projected-gradient, non-negative, unconstrained."
         )
 

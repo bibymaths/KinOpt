@@ -84,7 +84,7 @@ def parse_args():
     parser.add_argument(
         "--method",
         type=str,
-        choices=["slsqp", "trust-constr"],
+        choices=["slsqp", "trust-constr", "scipy-slsqp"],
         default=str(_CFG.get("method", "slsqp")),
         help="Optimization method.",
     )
