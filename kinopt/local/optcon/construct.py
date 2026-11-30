@@ -258,25 +258,40 @@ def _compute_time_weights(P_array, loss_type):
     return t_max, P_dense, time_weights
 
 
+class SumToOne:
+    """Sum-to-one equality constraint on the parameter slice ``p[start:start + count]``.
+
+    Calling it returns ``jnp.sum(p[start:start + count]) - 1``, which works on NumPy arrays (SciPy) and on traced
+    JAX arrays (JAXopt penalty). ``start`` and ``count`` let the SciPy SLSQP path evaluate all constraints as one
+    vector function (see ``kinopt.local.opt.optrun``).
+
+    Args:
+        start (int): Index of the first parameter of the group.
+        count (int): Number of parameters in the group.
+    """
+
+    def __init__(self, start, count):
+        self.start = int(start)
+        self.count = int(count)
+
+    def __call__(self, p):
+        return jnp.sum(p[self.start: self.start + self.count]) - 1
+
+    def __repr__(self):
+        return f"SumToOne(start={self.start}, count={self.count})"
+
+
 def _eq_constraint(s, c):
     """Return a sum-to-one equality constraint on the slice ``p[s:s + c]``.
-
-    The returned function uses ``jnp.sum``, so it works on NumPy arrays (SciPy) and on traced JAX arrays
-    (JAXopt penalty).
 
     Args:
         s (int): Index of the first parameter of the group.
         c (int): Number of parameters in the group.
 
     Returns:
-        callable: ``f(p) = sum(p[s:s + c]) - 1``; zero when the constraint holds.
+        SumToOne: Callable ``f(p) = sum(p[s:s + c]) - 1``; zero when the constraint holds.
     """
-
-    def f(p):
-        """Return ``sum(p[s:s + c]) - 1`` for the parameter vector ``p``."""
-        return jnp.sum(p[s: s + c]) - 1
-
-    return f
+    return SumToOne(s, c)
 
 
 def _build_constraints(opt_method, gene_kinase_counts, unique_kinases, total_alpha, kinase_beta_counts, n_params):
