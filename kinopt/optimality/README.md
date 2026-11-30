@@ -11,4 +11,4 @@ Checks of a KinOpt results workbook, run at the end of every `kinopt.local` run 
   observed value of at least 0.75; `observed_range.png` shows the range per protein.
 
 The module file keeps its historical name, `KKT.py`, but no KKT conditions or sensitivities are computed
-(issue: real KKT diagnostics).
+([issue #8](https://github.com/bibymaths/KinOpt/issues/8)).
