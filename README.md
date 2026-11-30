@@ -15,7 +15,7 @@
   <a href="https://pixi.sh"><img alt="Pixi" src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/prefix-dev/pixi/main/assets/badge/v0.json"></a>
   <img alt="Python 3.12" src="https://img.shields.io/badge/python-3.12-3a8fd6">
   <a href="https://github.com/bibymaths/KinOpt/blob/main/LICENSE"><img alt="License: BSD-3-Clause" src="https://img.shields.io/badge/license-BSD--3--Clause-c4692f"></a>
-  <!-- DOI badge: added after the first Zenodo release mints KinOpt's DOI -->
+  <a href="https://doi.org/10.5281/zenodo.24676890"><img alt="DOI" src="https://zenodo.org/badge/DOI/10.5281/zenodo.24676890.svg"></a>
 </p>
 
 # KinOpt
@@ -84,7 +84,10 @@ Releases: see [release-notes/README.md](https://github.com/bibymaths/KinOpt/blob
 
 ## Citation
 
-Cite KinOpt with the metadata in [CITATION.cff](https://github.com/bibymaths/KinOpt/blob/main/CITATION.cff). Each release is archived on Zenodo with its own DOI.
+Cite KinOpt with the metadata in [CITATION.cff](https://github.com/bibymaths/KinOpt/blob/main/CITATION.cff):
+[doi:10.5281/zenodo.24676890](https://doi.org/10.5281/zenodo.24676890) (all versions; resolves to the latest).
+Each release is archived on Zenodo with its own DOI; 0.10.0 is
+[doi:10.5281/zenodo.24676891](https://doi.org/10.5281/zenodo.24676891).
 
 ## License
 

@@ -18,8 +18,10 @@ covers the Python modules in this repository:
 - `config_loader.py`
 
 KinOpt was split out of [PhosKinTime](https://github.com/bibymaths/phoskintime) (PhosKinTime v0.4.0:
-[doi:10.5281/zenodo.15351017](https://doi.org/10.5281/zenodo.15351017)). KinOpt receives its own DOI with its first
-Zenodo release.
+[doi:10.5281/zenodo.15351017](https://doi.org/10.5281/zenodo.15351017)).
+
+Cite KinOpt as [doi:10.5281/zenodo.24676890](https://doi.org/10.5281/zenodo.24676890) (all versions); release 0.10.0
+is [doi:10.5281/zenodo.24676891](https://doi.org/10.5281/zenodo.24676891).
 
 ---
 
