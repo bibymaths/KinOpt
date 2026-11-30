@@ -8,6 +8,8 @@ use_directory_urls: false
 theme:
   variant: modern
   language: en
+  logo: assets/brand/logo.svg
+  favicon: assets/brand/favicon.svg
   palette:
     # Automatic/system preference mode
     - media: "(prefers-color-scheme)"
