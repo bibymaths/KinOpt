@@ -1,8 +1,9 @@
 """Network readout of a finished run: every ``kinopt.analysis`` table from a results folder.
 
-This replaces ``scripts/kinopt_network_readout.py`` and ``scripts/curve_similarity.py`` (no hard-coded paths: the
-inputs, time grid, scaling, bounds and prediction transform come from the run's ``run_config.json``). The same
-tables go into the run bundle; ``kinopt readout`` and ``kinopt similarity`` write them as CSV.
+This replaces KinOpt 0.10's scripts ``kinopt_network_readout.py`` and ``curve_similarity.py`` (removed in 0.11.0),
+without hard-coded paths: the inputs, time grid, scaling, bounds and prediction transform come from the run's
+``run_config.json``. The same tables go into the run bundle; ``kinopt readout`` and ``kinopt similarity`` write
+them as CSV.
 """
 from __future__ import annotations
 

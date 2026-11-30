@@ -3,7 +3,7 @@
 name the same version, release-notes/<tag>.md exists without TODO, and docs/CHANGELOG.md has a section for the version.
 
 Used by the release workflow (.github/workflows/publish.yml) and before tagging:
-    pixi run check-release v0.10.0        # or: python scripts/check_release.py --current
+    pixi run check-release v0.10.0        # or: python tools/check_release.py --current
 """
 import json
 import re

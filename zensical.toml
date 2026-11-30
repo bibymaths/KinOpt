@@ -29,7 +29,6 @@ nav = [
     { "Configuration" = "Documentation/config/README.md" },
     { "Kinase Optimization" = "Documentation/kinopt/README.md" },
     { "Plotting" = "Documentation/plotting/README.md" },
-    { "Scripts" = "Documentation/scripts.md" },
     { "Testing" = "Documentation/testing.md" },
     { "Metrics & Distance Measures" = "Documentation/metrics.md" },
   ] },

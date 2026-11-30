@@ -1,10 +1,10 @@
-"""scripts/check_release.py: a release tag is refused unless every version record agrees."""
+"""tools/check_release.py: a release tag is refused unless every version record agrees."""
 import importlib.util
 import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location("check_release", ROOT / "scripts" / "check_release.py")
+spec = importlib.util.spec_from_file_location("check_release", ROOT / "tools" / "check_release.py")
 check_release = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(check_release)
 

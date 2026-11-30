@@ -1,0 +1,2 @@
+# Maintainer tooling stays in the repository only.
+prune tools

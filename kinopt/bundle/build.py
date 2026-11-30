@@ -149,7 +149,8 @@ def build_tables(results_dir) -> tuple[dict, dict]:
                                      "success": conv["success"].astype(bool),
                                      "constr_violation": conv["constr_violation"],
                                      "runtime_s": conv["runtime_s"], "param_l2_norm": conv["param_l2_norm"]})
-    labels = ([("alpha", g, _site(p), k, None) for g, p, k in alpha[["Gene", "Psite", "Kinase"]].itertuples(index=False)]
+    labels = ([("alpha", g, _site(p), k, None)
+               for g, p, k in alpha[["Gene", "Psite", "Kinase"]].itertuples(index=False)]
               + [("beta", None, None, k, _site(p)) for k, p in beta[["Kinase", "Psite"]].itertuples(index=False)])
     rows = []
     for sid, x in zip(start_ids, params):

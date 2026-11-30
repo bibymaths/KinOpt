@@ -46,8 +46,8 @@ and no sensitivities.
 
 ---
 
-## Curve Similarity Script
+## Curve Similarity
 
-The repository also includes `scripts/curve_similarity.py` as a stand-alone helper for comparing observed and estimated
-curves from KinOpt output files. It is not part of the importable project-level package set documented in the API
-reference.
+`kinopt similarity <results_dir>` (library: `kinopt.analysis.curve_similarity`) writes the discrete Fréchet distance
+between the observed and estimated series of every site; the run bundle carries the same numbers in the table
+`curve_similarity`.

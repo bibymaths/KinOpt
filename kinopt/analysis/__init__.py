@@ -1,9 +1,9 @@
 """Post-fit network analysis of a KinOpt result: tidy tables for kinase activities, contributions, knockouts,
 dominance, load, bound pressure and curve similarity.
 
-Ported from the legacy Streamlit app (``app/kinopt.py``) and the scripts ``scripts/kinopt_network_readout.py``
-and ``scripts/curve_similarity.py``, without plotting. ``FIGURES.md`` maps every legacy figure and CSV to the
-function that now returns its data.
+Ported from KinOpt 0.10's Streamlit app (``app/kinopt.py``) and its scripts ``kinopt_network_readout.py`` and
+``curve_similarity.py`` (all removed in 0.11.0), without plotting. ``FIGURES.md`` maps every former figure and CSV to
+the function that now returns its data.
 """
 
 from kinopt.analysis.network import (

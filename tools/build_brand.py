@@ -8,7 +8,7 @@ The wordmark is outlined from PKV Sans Bold (PhosKinTime-Vis, derived from Noto 
 so it renders identically everywhere; the font itself is not copied into this repository.
 
 Usage:
-    pixi run -e dev python scripts/build_brand.py [--font PATH/TO/PKVSans-Bold.ttf]
+    pixi run -e dev python tools/build_brand.py [--font PATH/TO/PKVSans-Bold.ttf]
 Rasters (logo-512.png, apple-touch-icon.png, favicon.ico) are made from the SVGs with Inkscape when it
 is on PATH.
 """

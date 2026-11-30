@@ -1,7 +1,7 @@
 """Curve similarity between observed and estimated site curves (discrete Fréchet distance).
 
-Port of ``scripts/curve_similarity.py`` (output ``frechet_kinopt.csv``). The script imported
-``frechet_distance`` from ``common.frechet``, a PhosKinTime module that is not part of KinOpt; it is
+Port of KinOpt 0.10's script ``curve_similarity.py`` (removed in 0.11.0; output ``frechet_kinopt.csv``). The
+script imported ``frechet_distance`` from ``common.frechet``, a PhosKinTime module that is not part of KinOpt; it is
 implemented here (Eiter & Mannila, 1994, discrete Fréchet distance with Euclidean point distance).
 
 Interpretation (from the script): the Fréchet distance is the minimum "leash length" needed to walk along

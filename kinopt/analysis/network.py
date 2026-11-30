@@ -1,8 +1,8 @@
 """Network readouts of a fitted KinOpt model: kinase activities, contributions, knockouts and summaries.
 
-Calculations ported from the Streamlit app ``app/kinopt.py`` (``compute_all``, ``build_ko_heatmap_matrix``,
-``build_alpha_network``, ``build_egfr_control_dag`` and the ``fig_*`` helpers) and from
-``scripts/kinopt_network_readout.py``. Drawing code is not ported; every function returns a tidy
+Calculations ported from KinOpt 0.10's Streamlit app ``app/kinopt.py`` (``compute_all``, ``build_ko_heatmap_matrix``,
+``build_alpha_network``, ``build_egfr_control_dag`` and the ``fig_*`` helpers) and its script
+``kinopt_network_readout.py`` (both removed in 0.11.0). Drawing code is not ported; every function returns a tidy
 ``pandas.DataFrame`` (snake_case columns) that carries the data of one table or figure
 (see ``kinopt/analysis/FIGURES.md``).
 

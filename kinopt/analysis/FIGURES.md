@@ -1,7 +1,8 @@
 # Legacy figures and tables → `kinopt.analysis`
 
-Every figure drawn by the Streamlit app (`app/kinopt.py`) and every CSV written by the scripts
-(`scripts/kinopt_network_readout.py`, `scripts/curve_similarity.py`), with the function that now returns its data.
+Every figure drawn by KinOpt 0.10's Streamlit app (`app/kinopt.py`) and every CSV written by its scripts
+(`kinopt_network_readout.py`, `curve_similarity.py`), all removed in 0.11.0, with the function that now returns its
+data.
 All functions are in `kinopt.analysis` and return tidy `pandas.DataFrame`s; nothing is drawn.
 
 Common arguments: `alpha` ("Alpha Values"), `beta` ("Beta Values"), `series` (input1, or the Observed sheet to

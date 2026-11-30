@@ -98,7 +98,10 @@ changelog-unreleased = "git cliff --unreleased"
 changelog-latest = "git cliff --latest -o docs/CHANGELOG.md"
 # Before tagging: label the unreleased commits with the new version, e.g. `pixi run changelog-release v0.10.0`
 changelog-release = "git cliff -o docs/CHANGELOG.md --tag"
-check-release = "python scripts/check_release.py"
+check-release = "python tools/check_release.py"
+# Maintainer tools (tools/ is not in the sdist or wheel)
+build-contract = "python tools/build_contract.py"
+build-brand = "python tools/build_brand.py"
 # Package build for PyPI (sdist and wheel in dist/); run in the publish environment: pixi run -e publish build-package
 build-package = "python -m build"
 
@@ -107,7 +110,9 @@ test-cov = "PYTHONPATH=. pytest --cov=. --cov-report=term-missing"
 
 check-import = "PYTHONPATH=. python -c \"import kinopt, processing, config, config_loader; print('project imports ok')\""
 
+kinopt = "PYTHONPATH=. python -m kinopt"
 kinopt-local = "PYTHONPATH=. python -m kinopt.local"
+kinopt-app = "PYTHONPATH=. python -m kinopt.app"
 kinopt-fitanalysis = "PYTHONPATH=. python -m kinopt.fitanalysis"
 
 docs-serve = "PYTHONPATH=. zensical serve"

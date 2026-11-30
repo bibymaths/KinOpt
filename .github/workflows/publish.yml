@@ -34,7 +34,7 @@ jobs:
           environments: dev docs publish
 
       - name: Versions, changelog and release notes agree
-        run: pixi run -e dev python scripts/check_release.py "$GITHUB_REF_NAME"
+        run: pixi run -e dev python tools/check_release.py "$GITHUB_REF_NAME"
 
       - name: Import check
         run: pixi run -e dev check-import
