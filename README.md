@@ -8,6 +8,7 @@
 <p align="center">
   <a href="https://pypi.org/project/kinopt/"><img alt="PyPI" src="https://img.shields.io/pypi/v/kinopt"></a>
   <a href="https://github.com/bibymaths/KinOpt/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/bibymaths/KinOpt?sort=semver"></a>
+  <a href="https://github.com/bibymaths/KinOpt/actions/workflows/test.yml"><img alt="Tests" src="https://github.com/bibymaths/KinOpt/actions/workflows/test.yml/badge.svg"></a>
   <a href="https://github.com/bibymaths/KinOpt/actions/workflows/publish.yml"><img alt="Release workflow" src="https://github.com/bibymaths/KinOpt/actions/workflows/publish.yml/badge.svg"></a>
   <a href="https://github.com/bibymaths/KinOpt/actions/workflows/deploy-docs.yml"><img alt="Docs workflow" src="https://github.com/bibymaths/KinOpt/actions/workflows/deploy-docs.yml/badge.svg"></a>
   <a href="https://bibymaths.github.io/KinOpt/"><img alt="Documentation" src="https://img.shields.io/badge/docs-bibymaths.github.io%2FKinOpt-1f2a44"></a>

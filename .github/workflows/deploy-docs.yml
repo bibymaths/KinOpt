@@ -1,3 +1,6 @@
+# Build the documentation site (zensical.toml, pinned Zensical from the Pixi docs environment) and deploy it to
+# GitHub Pages. Build and deploy are separate jobs, as in GitHub's Pages template: when the deploy step ran in the
+# same job right after the upload, it once found no "github-pages" artifact (run 46369941686, 2026-11-30).
 name: Deploy Zensical to GitHub Pages
 
 on:
@@ -15,19 +18,14 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-
+  build:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
-
       - name: Checkout repository
         uses: actions/checkout@v5
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
 
       - name: Set up Pixi (docs environment, pinned Zensical)
         uses: prefix-dev/setup-pixi@v0.8.8
@@ -44,6 +42,13 @@ jobs:
         with:
           path: site
 
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
