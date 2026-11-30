@@ -102,7 +102,6 @@ test-cov = "PYTHONPATH=. pytest --cov=. --cov-report=term-missing"
 check-import = "PYTHONPATH=. python -c \"import kinopt, processing, config, config_loader; print('project imports ok')\""
 
 kinopt-local = "PYTHONPATH=. python -m kinopt.local"
-kinopt-evol = "PYTHONPATH=. python -m kinopt.evol"
 kinopt-fitanalysis = "PYTHONPATH=. python -m kinopt.fitanalysis"
 
 docs-serve = "PYTHONPATH=. zensical serve"

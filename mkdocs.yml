@@ -45,7 +45,6 @@ nav:
       - Kinase Optimization: Documentation/kinopt/README.md
       - Plotting: Documentation/plotting/README.md
       - Scripts: Documentation/scripts.md
-      - Docker: Documentation/docker.md
       - Testing: Documentation/testing.md
       - Metrics & Distance Measures: Documentation/metrics.md
 
