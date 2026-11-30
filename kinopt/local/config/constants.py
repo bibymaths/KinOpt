@@ -89,6 +89,12 @@ def parse_args():
         help="Optimization method.",
     )
 
+    parser.add_argument(
+        "--copy_to_ode_data_dir",
+        action="store_true",
+        help="Also copy the results workbook into paths.ode_data_dir (may overwrite the workbook there).",
+    )
+
     args = parser.parse_args()
 
     estimate_missing = args.estimate_missing_kinases == "yes"
@@ -103,4 +109,5 @@ def parse_args():
         args.split_point,
         seg_points,
         args.method,
+        args.copy_to_ode_data_dir,
     )
