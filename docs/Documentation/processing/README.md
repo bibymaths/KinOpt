@@ -10,7 +10,6 @@ The `processing` package prepares data for KinOpt and maps optimization outputs 
 processing/
 ├── __init__.py
 ├── cleanup.py
-├── input1_wstd.csv
 ├── map.py
 └── raw/
 ```
@@ -45,8 +44,8 @@ Typical responsibilities include:
 
 ## Raw Inputs
 
-Raw input files are expected under `processing/raw/`. The exact files depend on the workflow, but this repository
-contains examples such as:
+Raw input files are expected under `processing/raw/`. They are not included in the repository (the folder is
+ignored by git); the workflow was written for files such as:
 
 - `CollecTRI.csv`
 - `MS_Gaussian_updated_09032023.csv`

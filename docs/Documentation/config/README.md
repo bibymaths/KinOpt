@@ -17,8 +17,9 @@ config/
 
 ## `config.cli`
 
-`config.cli` parses the optimization mode used by command-line entry points. The supported modes are the modes wired by
-the KinOpt workflows, including local and evolutionary optimization.
+`config.cli` is a Typer wrapper (`kinopt`, `clean`, `all` commands) around the module entry points. Use
+`python -m kinopt.local` (or `pixi run kinopt-local`) directly: the wrapper still offers an `evol` mode, whose module
+was removed, and, when a config file is given, passes a `--conf` option that `kinopt.local` does not accept.
 
 ---
 
