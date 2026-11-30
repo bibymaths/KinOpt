@@ -13,20 +13,30 @@ except ModuleNotFoundError:  # pragma: no cover
     import tomli as tomllib  # py<3.11
 
 
-def _project_root() -> Path:
+def _project_root(start: Path | None = None) -> Path:
     """
-    Find repo root robustly by walking upwards until config.toml is found.
-    This avoids 'root = folder containing config_loader.py' which is wrong
-    when config/ is a subdir.
+    Find the project root: the first folder with a config.toml, walking upwards from this module's folder (a
+    checkout), then from the working directory (an installed package, run from a project folder).
+
+    Args:
+        start: Folder to start the first walk from (default: this module's folder).
 
     Returns:
         The root directory of the project.
+
+    Raises:
+        FileNotFoundError: No config.toml in either walk.
     """
-    start = Path(__file__).resolve().parent
-    for p in [start, *start.parents]:
-        if (p / "config.toml").is_file():
-            return p
-    return start
+    start = Path(start or Path(__file__).resolve().parent).resolve()
+    cwd = Path.cwd().resolve()
+    for base in (start, cwd):
+        for p in [base, *base.parents]:
+            if (p / "config.toml").is_file():
+                return p
+    raise FileNotFoundError(
+        f"No config.toml found above {start} or above the working directory {cwd}. "
+        "Run KinOpt from a project folder that contains config.toml (see the KinOpt repository for a template)."
+    )
 
 
 def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
