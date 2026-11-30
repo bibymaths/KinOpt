@@ -362,7 +362,7 @@ def _sha256(path) -> str:
     return h.hexdigest()
 
 
-def run(config: RunConfig, progress=None) -> RunResult:
+def run(config: RunConfig, progress=None, quiet=False) -> RunResult:
     """Run the fit with a RunConfig and write the results to ``config.results_dir``.
 
     Writes the same outputs as the command line: the workbook (sheets Alpha Values, Beta Values, Summary,
@@ -373,6 +373,8 @@ def run(config: RunConfig, progress=None) -> RunResult:
     Args:
         config (RunConfig): The run settings.
         progress (callable | None): Called as ``progress(done, total, outcome)`` each time a start finishes.
+        quiet (bool): Show only warnings and errors on the console (and no report tables); the log file in
+            ``<results_dir>/logs`` is complete either way.
 
     Returns:
         RunResult: Summary of the run.
@@ -398,6 +400,7 @@ def run(config: RunConfig, progress=None) -> RunResult:
     out_dir.mkdir(parents=True, exist_ok=True)
     log_dir.mkdir(parents=True, exist_ok=True)
     os.environ["KINOPT_LOG_DIR"] = str(log_dir)  # worker processes log to the same folder
+    os.environ["KINOPT_CONSOLE_LEVEL"] = "WARNING" if quiet else "INFO"  # and show the same on the console
     logger = setup_logger(log_dir=log_dir)
     logger.info('[Local Optimization] Started - Kinase Phosphorylation Time Series')
 

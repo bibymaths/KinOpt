@@ -88,7 +88,8 @@ def setup_logger(
         log_dir=None,
         rotate=True,
         max_bytes=2 * 1024 * 1024,
-        backup_count=5
+        backup_count=5,
+        console_level=None,
 ):
     """Create or reset a logger that writes to a log file and to the console.
 
@@ -104,6 +105,8 @@ def setup_logger(
         rotate (bool): Use a ``RotatingFileHandler`` instead of a plain ``FileHandler``.
         max_bytes (int): Size at which the log file is rotated.
         backup_count (int): Number of rotated files to keep.
+        console_level (int | str | None): Lowest level shown on the console; default the environment variable
+            ``KINOPT_CONSOLE_LEVEL`` (set by ``kinopt.api.run(quiet=True)``, inherited by worker processes), else INFO.
 
     Returns:
         logging.Logger: The configured logger.
@@ -141,7 +144,9 @@ def setup_logger(
     stream_handler = logging.StreamHandler()
     stream_format = ColoredFormatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
     stream_handler.setFormatter(stream_format)
-    stream_handler.setLevel(logging.INFO)
+    if console_level is None:
+        console_level = os.environ.get("KINOPT_CONSOLE_LEVEL", logging.INFO)
+    stream_handler.setLevel(console_level)
     logger.addHandler(stream_handler)
 
     return logger

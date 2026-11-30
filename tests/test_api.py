@@ -105,3 +105,13 @@ def test_cli_and_api_give_identical_results(tmp_path):
     for sheet, col in (("Alpha Values", "Alpha"), ("Beta Values", "Beta")):
         np.testing.assert_array_equal(a[sheet][col].to_numpy(), b[sheet][col].to_numpy())
     np.testing.assert_array_equal(a["Estimated"].iloc[:, 2:].to_numpy(float), b["Estimated"].iloc[:, 2:].to_numpy(float))
+
+
+def test_quiet_run_keeps_the_console_clean_and_the_log_complete(tmp_path, capfd):
+    proj = write_project(tmp_path)
+    cfg = api.load_config(proj / "config.toml", plots=False, fit_analysis=False, report=False, bundle=False, n_jobs=1)
+    api.run(cfg, quiet=True)
+    out, err = capfd.readouterr()
+    assert "INFO" not in out + err and "\\begin{table}" not in out + err
+    log = "".join(p.read_text() for p in (proj / "results" / "logs").glob("*.log"))
+    assert "Started" in log and "KKT diagnostics" in log
