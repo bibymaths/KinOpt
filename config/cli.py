@@ -1,5 +1,12 @@
-"""
-Command‑line entry point for the phoskintime pipeline.
+"""Command-line shortcuts for KinOpt (Typer).
+
+Run as ``python -m config.cli <command>`` from the repository root:
+
+- ``kinopt``: run the local optimization, ``python -m kinopt.local``, passing every further option through
+  (for example ``--method scipy-slsqp`` or ``--copy_to_ode_data_dir``; see ``python -m kinopt.local --help``).
+  ``kinopt.local`` reads ``config.toml`` itself.
+- ``clean``: delete caches and build artifacts in the repository, leaving ``.git``, ``.pixi`` and virtual
+  environments untouched.
 """
 import shutil
 from pathlib import Path
@@ -8,111 +15,79 @@ import sys
 import typer
 
 ROOT = Path(__file__).resolve().parent.parent
-# current venv’s python
+# Interpreter of the active environment, so subprocesses use the same packages.
 PY = sys.executable
+# Folders that `clean` never enters: version control and installed environments.
+PROTECTED_DIRS = {".git", ".pixi", ".venv", "venv", "env", "node_modules"}
+
 
 def _run(cmd: list[str]) -> None:
-    """
-    Echo + run from the package root.
+    """Print a command and run it as `python -m <cmd>` from the repository root.
+
     Args:
-        cmd: List of command line arguments.
-    Returns:
-        None
+        cmd: Module name followed by its arguments.
+
+    Raises:
+        subprocess.CalledProcessError: The command exits with a non-zero status.
     """
     typer.echo(f"$ {' '.join(cmd)}")
     sp.check_call([PY, "-m", *cmd], cwd=ROOT)
 
 
-def _python_module(module: str, cfg: Path | None) -> list[str]:
-    """
-    Return `python module [--conf path]`.
-
-    Args:
-        module: Python module to run.
-        cfg: Path to the configuration file (optional).
-    Returns:
-        List of command line arguments.
-    """
-    cmd = [module]
-    if cfg is not None:
-        cmd += ["--conf", str(cfg)]
-    return cmd
-
-
 app = typer.Typer(help="CLI shortcuts for the KinOpt workflow")
 
-@app.command()
-def kinopt(
-        mode: str = typer.Option("local", help="local | evol"),
-        conf: Path | None = typer.Option(
-            None, "--conf", file_okay=True, dir_okay=False, writable=False,
-            help="Path to TOML/YAML config. Uses defaults if omitted."
-        ),
-):
-    """
-    Kinase-Phosphorylation Optimization.
+
+@app.command(context_settings={"allow_extra_args": True, "ignore_unknown_options": True})
+def kinopt(ctx: typer.Context):
+    """Run the local kinase-weight fit (`python -m kinopt.local`), passing all further options through.
 
     Args:
-        mode: local | evol
-        conf: Path to TOML/YAML config. Uses defaults if omitted.
-    Returns:
-        None
+        ctx: Typer context; its extra arguments are passed to `kinopt.local` unchanged.
     """
-    module = f"kinopt.{mode}"
-    _run(_python_module(module, conf))
+    _run(["kinopt.local", *ctx.args])
+
+
+def _cleanable(root: Path, patterns: list[str]):
+    """Yield the paths under `root` that match `patterns`, without entering protected folders.
+
+    Args:
+        root: Folder to search.
+        patterns: Glob patterns matched against file and folder names.
+
+    Yields:
+        Path: Each matching file or folder (a matching folder is not searched further).
+    """
+    for entry in root.iterdir():
+        if entry.is_dir() and entry.name in PROTECTED_DIRS:
+            continue
+        if any(entry.match(p) for p in patterns):
+            yield entry
+        elif entry.is_dir() and not entry.is_symlink():
+            yield from _cleanable(entry, patterns)
+
 
 @app.command()
 def clean():
-    """
-    Remove all __pycache__, .pyc, .nbc, and build artifacts recursively.
-    """
-    patterns = [
-        "__pycache__",
-        "*.pyc",
-        "*.pyo",
-        "*.nbc",  # Numba cache
-        ".pytest_cache",
-        ".mypy_cache",
-        "build",  # setuptools build dir
-        "dist",  # setuptools dist dir
-        "*.egg-info"
-    ]
+    """Delete caches and build artifacts in the repository.
 
+    Removes `__pycache__`, `*.pyc`, `*.pyo`, `*.nbc` (Numba cache), `.pytest_cache`, `.mypy_cache`, `build`,
+    `dist` and `*.egg-info`, but never enters `.git`, `.pixi`, `.venv`, `venv`, `env` or `node_modules`.
+    Prints how many entries were deleted; errors on single paths are printed and skipped.
+    """
+    patterns = ["__pycache__", "*.pyc", "*.pyo", "*.nbc", ".pytest_cache", ".mypy_cache", "build", "dist",
+                "*.egg-info"]
     count = 0
-    # Use ROOT from your existing cli.py
-    for pattern in patterns:
-        # rglob finds files recursively
-        for path in ROOT.rglob(pattern):
-            try:
-                if path.is_dir():
-                    shutil.rmtree(path)
-                else:
-                    path.unlink()
-                count += 1
-                # typer.echo(f"Deleted: {path}") # Uncomment for verbose output
-            except Exception as e:
-                typer.echo(f"Error deleting {path}: {e}")
-
+    for path in list(_cleanable(ROOT, patterns)):
+        try:
+            if path.is_dir():
+                shutil.rmtree(path)
+            else:
+                path.unlink()
+            count += 1
+        except Exception as e:
+            typer.echo(f"Error deleting {path}: {e}")
     typer.echo(f"Cleaned up {count} cached files and directories.")
 
-@app.command()
-def all(
-        # propagate the same options to keep behaviour predictable
-        kin_mode: str = typer.Option("local", help="kinopt mode: local | evol"),
-        kin_conf: Path | None = typer.Option(None, help="kinopt config file"),
-):
-    """
-    Run every stage in sequence.
-    Preprocessing -> Kinase optimisation
-
-    Args:
-        kin_mode: kinopt mode: local | evol
-        kin_conf: Path to TOML/YAML config. Uses defaults if omitted.
-    Returns:
-        None
-    """
-    prep()
-    kinopt.callback(mode=kin_mode, conf=kin_conf)
 
 if __name__ == "__main__":
     app()

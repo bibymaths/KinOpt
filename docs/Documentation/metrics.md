@@ -1,40 +1,47 @@
 # Metrics and Diagnostics
 
-KinOpt uses optimization loss values and post-fit diagnostics to evaluate kinase-phosphorylation fits.
+KinOpt uses an optimization loss and post-fit diagnostics to evaluate kinase-phosphorylation fits.
 
 ---
 
-## Optimization Losses
+## Optimization losses (`loss_type`)
 
-The active loss configuration is controlled through the KinOpt configuration sections consumed by `kinopt.local`.
+With residuals $d_{it} = P_{it} - \hat P_{it}$ (observed minus clipped prediction) over $n$ sites and the time
+points $t$ (`kinopt/local/objfn/minfn.py`):
 
-Typical loss codes include:
-
-| Code | Name |
+| `loss_type` | Objective |
 |---|---|
-| 0 | MSE |
-| 1 | MAE |
-| 2 | Soft L1 |
-| 3 | Cauchy |
-| 4 | Arctan |
-| 5 | Elastic Net |
-| 6 | Tikhonov |
+| `base` | $\frac{1}{n} \sum_{i,t} d_{it}^2$ |
+| `weighted` (default) | $\sum_{i,t} w_t\, d_{it}^2 \,/\, \big(n \sum_t w_t\big)$ with $w_t = 1 / (\operatorname{Var}_i P_{it} + 10^{-8})$ |
+| `softl1` | $\frac{1}{n} \sum_{i,t} 2\big(\sqrt{1 + d_{it}^2/2} - 1\big)$ |
+| `cauchy` | $\frac{1}{n} \sum_{i,t} \log\big(1 + d_{it}^2/2\big)$ |
+| `arctan` | $\frac{1}{n} \sum_{i,t} \arctan\big(d_{it}^2\big)$ |
 
-Check the active `config.toml` and KinOpt mode-specific constants for the exact settings used by a run.
+An unknown `loss_type` is rejected on the command line; in code it falls back to `base`.
+
+---
+
+## Summary sheet
+
+The `Summary` sheet of `kinopt_results.xlsx` reports the solver status, iterations and function evaluations, the
+objective value, and MSE, RMSE, MAE, MAPE and R² of the clipped prediction against the observed series (unweighted,
+over all sites and time points). The row labelled "SSE" holds the objective value of the configured loss, not a sum
+of squared errors ([issue #5](https://github.com/bibymaths/KinOpt/issues/5)).
 
 ---
 
 ## Fit Analysis
 
-`kinopt.fitanalysis` provides post-fit helpers for reviewing optimization results. Use it after local or evolutionary
-optimization has produced result files.
+`kinopt.fitanalysis` provides post-fit helpers for reviewing optimization results. It runs after `kinopt.local` has
+written the results workbook.
 
 ---
 
-## Optimality Diagnostics
+## Constraint check
 
-`kinopt.optimality` contains utilities for KKT and feasibility checks. These diagnostics help identify constraint
-violations and summarize whether fitted parameters satisfy expected optimization conditions.
+`kinopt.optimality` checks the results against the constraints (sums to one and bounds, within a tolerance of
+1e-10), logs any violation, and summarizes the residuals and the observed values. It computes no KKT conditions
+and no sensitivities.
 
 ---
 

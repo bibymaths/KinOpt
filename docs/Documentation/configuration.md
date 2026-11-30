@@ -1,47 +1,87 @@
 # Configuration Reference
 
-This page documents the configuration surface used by the modules present in this repository.
+KinOpt reads `config.toml` from the project root: the first folder with a `config.toml` above `config_loader.py`
+(a clone of the repository), otherwise the first one above the working directory (an installed package, run from a
+project folder). Without one, KinOpt stops with an error. `config_loader.load(mode, section)` merges the section with its
+mode-specific overrides (`[kinopt.modes.local]`) and adds the `[paths]` table. `kinopt.local.config.constants`
+turns the result into module constants and command-line defaults.
 
 ---
 
-## Location and Loading
+## `[paths]`
 
-The project configuration file is `config.toml` at the repository root.
+Paths are relative to the repository root unless absolute.
 
-- `config_loader.py` loads the TOML file, caches parsed data, and supports mode-specific section overrides.
-- `config.cli` parses command-line mode selection.
-- `config.logconf` configures logging.
+| Key | Default in `config.toml` | Description |
+|---|---|---|
+| `data_dir` | `data` | Folder with `input1` and `input2` |
+| `results_dir` | `results_test` | Output folder of a run (workbook, plots, report, multistart files) |
+| `logs_dir` | `results_test/logs` | Log files |
+| `ode_data_dir` | `data` | Target of the optional workbook copy (`--copy_to_ode_data_dir`) |
+
+Use a new `results_dir` for each run: outputs in an existing folder are overwritten.
 
 ---
 
-## Main Sections
+## `[kinopt]`
 
-### `[paths]`
+| Key | Default | Description |
+|---|---|---|
+| `input1` | `input1.csv` | Time series: `GeneID`, `Psite` (empty for the protein row), `x1` … `x14` |
+| `input2` | `input2.csv` | Interactions: `GeneID`, `Psite`, `Kinase` (`{KIN1,KIN2}`) |
+| `out_file` | `kinopt_results.xlsx` | Results workbook name |
+| `time_points` | 14 points, 0–960 | Time grid in minutes (plots and reports) |
+| `lower_bound`, `upper_bound` | -4.0, 4.0 | Bounds of β (α is always between 0 and 1) |
+| `loss_type` | `weighted` | `base`, `weighted`, `softl1`, `cauchy` or `arctan` (see [Metrics](metrics.md)) |
+| `estimate_missing_kinases` | `true` | Keep interactions whose kinase is missing from input1; with `false` they are dropped. A kinase without any input1 series stops the run with an error |
+| `scaling_method` | `none` | `none`, `min_max`, `log`, `temporal`, `segmented`, `slope` or `cumulative` |
+| `split_point` | 9 | Split for `temporal` scaling |
+| `segment_points` | `[0, 3, 6, 9, 14]` | Segments for `segmented` scaling |
+| `method` | `scipy-slsqp` | Solver (see below) |
+| `start_seed` | 20260115 | Seed of the starting values (α, β) |
+| `n_starts` | 64 | Number of multistart starts (10 if the key is absent) |
+| `jitter_scale` | 0.10 | Jitter of the starting values as a fraction of each bound's span (0.20 if absent) |
 
-Defines project directories used by processing and optimization code.
+`[kinopt.modes.local]` holds overrides for `kinopt.local`; it currently sets `method = "scipy-slsqp"`.
 
-| Key | Description |
+### Solver methods (`method`)
+
+| Method | Constraints | Notes |
+|---|---|---|
+| `scipy-slsqp` (default) | Hard: Σα = 1 per site, Σβ = 1 per kinase, bounds | SciPy SLSQP, maxiter 20000, finite-difference gradients; the validated method (release 0.10.0) |
+| `projected-gradient` | Box bounds by projection; sums by penalty | JAXopt; approximate |
+| `lbfgsb` | Bounds; sums by penalty | JAXopt LBFGSB; approximate |
+| `slsqp` | Bounds; sums by penalty | Name kept for compatibility: runs JAXopt LBFGSB with the penalty, not SciPy |
+| `trust-constr` | — | Rejected with an error: it would not keep the sum-to-one constraints |
+| `non-negative` | Non-negativity by projection; sums by penalty | JAXopt; approximate |
+| `unconstrained` | Sums by penalty only | JAXopt LBFGS; approximate |
+
+The approximate methods add a quadratic penalty (weight 1e4) for the sum-to-one constraints, so the sums are met only
+approximately (residuals of order 1e-6 have been observed) and the runs may stop at the iteration cap (200000) without
+converging. Use them for exploration, not for results.
+
+### Multistart
+
+Each start draws its own starting point from the starting values: with probability 0.25 uniformly within the
+bounds, otherwise by jittering the starting values (`jitter_scale`). Start *i* uses seed 20260115 + *i*. Starts
+run in parallel on all cores. The workbook holds the best start: feasible and converged starts first, then the
+lowest objective. With `scipy-slsqp` one start takes several minutes, so a default run of 64 starts takes about
+20 minutes on a machine with enough cores.
+
+---
+
+## Command-line options (`python -m kinopt.local`)
+
+The defaults come from `config.toml`.
+
+| Option | Description |
 |---|---|
-| `data_dir` | Input data directory |
-| `results_dir` | Output results directory |
-| `logs_dir` | Log files directory |
-
-### `[kinopt]`
-
-Controls kinase-phosphorylation optimization. This section is consumed by `kinopt.local` and `kinopt.evol`.
-
-Common fields include input file names, output file names, time points, parameter bounds, and loss settings.
-Mode-specific overrides can be placed under:
-
-- `[kinopt.modes.local]`
-
-### Module-Specific Constants
-
-The local and evolutionary packages also contain package-local constants and logging helpers:
-
-- `kinopt.local.config`
-
-These modules are part of the `kinopt` package and are documented through the package-level API reference.
+| `--lower_bound`, `--upper_bound` | Bounds of β |
+| `--loss_type` | Loss function |
+| `--estimate_missing_kinases yes/no` | See `estimate_missing_kinases` |
+| `--scaling_method`, `--split_point`, `--segment_points` | Scaling of the time series |
+| `--method` | Any method in the table above (aliases: `l-bfgs-b`, `lbfgs-b`, `projected_gradient`, `nonnegative`, `lbfgs-unconstrained`). The same names are accepted in `config.toml`; any other name stops with an error |
+| `--copy_to_ode_data_dir` | Also copy the workbook into `paths.ode_data_dir` (it may overwrite the workbook there). Off by default |
 
 ---
 
@@ -50,18 +90,6 @@ These modules are part of the `kinopt` package and are documented through the pa
 | Section or file | Consumer |
 |---|---|
 | `config.toml` | `config_loader.py` |
-| `[paths]` | Processing and optimization workflows |
-| `[kinopt]` | `kinopt.local`, `kinopt.evol` |
-| `config.cli` | Runtime mode parsing |
+| `[paths]` | `kinopt.local`, `kinopt.fitanalysis`, `kinopt.optimality` |
+| `[kinopt]`, `[kinopt.modes.local]` | `kinopt.local.config.constants` |
 | `config.logconf` | Logger setup |
-
----
-
-## Import Checks
-
-The docs environment validates these imports:
-
-```bash
-pixi run -e docs python -c "import kinopt, processing, config, config_loader; print('docs imports ok')"
-pixi run -e docs python -c "import config.cli, config.logconf; print('config modules ok')"
-```

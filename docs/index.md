@@ -8,15 +8,18 @@ hide:
 
 # KinOpt Documentation
 
-KinOpt estimates cumulative kinase effects on substrate phosphorylation from time-series phosphoproteomics data. This
-documentation covers the Python modules that are present in this repository:
+KinOpt estimates cumulative kinase effects on substrate phosphorylation from time-series phosphoproteomics data,
+including the effect of a kinase's own phosphorylation (autophosphorylation) on its activity. This documentation
+covers the Python modules in this repository:
 
 - `kinopt/`
 - `processing/`
 - `config/`
 - `config_loader.py`
 
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.15351017.svg)](https://doi.org/10.5281/zenodo.15351017)
+KinOpt was split out of [PhosKinTime](https://github.com/bibymaths/phoskintime) (PhosKinTime v0.4.0:
+[doi:10.5281/zenodo.15351017](https://doi.org/10.5281/zenodo.15351017)). KinOpt receives its own DOI with its first
+Zenodo release.
 
 ---
 
@@ -25,14 +28,13 @@ documentation covers the Python modules that are present in this repository:
 KinOpt is organized around a kinase-phosphorylation optimization workflow:
 
 1. Prepare input tables with `processing`.
-2. Run local or evolutionary optimization with `kinopt.local` or `kinopt.evol`.
+2. Fit the kinase weights (α) and kinase-site weights (β) with `kinopt.local`.
 3. Review fitted outputs with `kinopt.fitanalysis`.
 4. Inspect feasibility and optimality diagnostics with `kinopt.optimality`.
-5. Load runtime settings with `config` and `config_loader.py`.
+5. Load runtime settings with `config.toml` through `config_loader.py`.
 
-The repository does not include separate project packages for transcription-factor optimization, coupled network
-simulation, ODE model fitting, or shared utility packages. The docs therefore avoid references to packages that are not
-present in this checkout.
+The model, the constraints and the solver options are described in
+[Kinase Optimization](Documentation/kinopt/README.md).
 
 ---
 
@@ -40,26 +42,24 @@ present in this checkout.
 
 ### `kinopt`
 
-The `kinopt` package contains the optimization code for estimating kinase effects on phosphorylation trajectories.
-
-- `kinopt.local` runs constrained local optimization with JAX/JAXopt-based solver mapping.
-- `kinopt.evol` runs population-based evolutionary optimization with QDax NSGA2/SPEA2.
-- `kinopt.evol` enforces alpha/beta bounds and per-group sum-to-one constraints through candidate repair before objective evaluation.
+- `kinopt.local` runs the constrained optimization. The default method is SciPy SLSQP with the constraints and bounds
+  as hard constraints (`scipy-slsqp`), with 64 starts. Penalty-based JAX/JAXopt methods are available as approximate
+  options.
 - `kinopt.fitanalysis` contains post-fit analysis helpers.
-- `kinopt.optimality` contains KKT, feasibility, and diagnostic utilities.
+- `kinopt.optimality` checks the constraints of a results workbook and summarizes residuals and observed values.
+
+The evolutionary submodule `kinopt.evol` was removed and is not part of KinOpt.
 
 ### `processing`
 
-The `processing` package prepares raw data and maps optimization outputs to analysis-friendly tables. It contains:
+The `processing` package prepares raw data and maps optimization outputs to analysis-friendly tables:
 
 - `processing.cleanup` for input cleanup and transformation.
 - `processing.map` for result mapping and network table generation.
 
 ### `config`
 
-The `config` package contains runtime helpers:
-
-- `config.cli` for command-line mode parsing.
+- `config.cli` for the Typer command-line wrapper.
 - `config.logconf` for logger setup.
 
 ### `config_loader.py`
@@ -69,22 +69,30 @@ overrides.
 
 ---
 
-## Running KinOpt
+## Installing and running KinOpt
 
-From the project root:
+From PyPI:
+
+```bash
+pip install kinopt
+kinopt-local
+```
+
+Run it from a project folder that contains a `config.toml` (copy the template from the repository). From a clone
+of the repository, in the project root:
 
 ```bash
 pixi run kinopt-local
-pixi run kinopt-evol
-pixi run kinopt-fitanalysis
 ```
 
 The equivalent direct Python entry points are:
 
 ```bash
 PYTHONPATH=. python -m kinopt.local
-PYTHONPATH=. python -m kinopt.evol
-PYTHONPATH=. python -m kinopt.fitanalysis
 ```
 
-See the [API Reference](reference.md) for import-level documentation.
+The fit analysis (`kinopt.fitanalysis`) and the constraint check (`kinopt.optimality`) run at the end of each
+`kinopt.local` run.
+
+See the [Configuration Reference](Documentation/configuration.md) for settings and command-line options, and the
+[API Reference](reference.md) for import-level documentation.

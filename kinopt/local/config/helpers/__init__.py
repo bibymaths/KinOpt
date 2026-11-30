@@ -1,13 +1,16 @@
+"""Console helpers for kinopt.local."""
+
+
 def location(path: str, label: str = None) -> str:
-    """
-    Returns a clickable hyperlink string for supported terminals using ANSI escape sequences.
+    """Return a terminal hyperlink (OSC 8 escape sequence) to a file path or URL.
 
     Args:
-        path (str): The file path or URL.
-        label (str, optional): The display text for the link. Defaults to the path if not provided.
+        path: File path or URL. A path without an ``http://``, ``https://`` or ``file://`` scheme gets
+            ``file://`` prepended.
+        label: Text to display. Defaults to ``path``.
 
     Returns:
-        str: A string that, when printed, shows a clickable link in terminals that support ANSI hyperlinks.
+        A string that shows ``label`` as a clickable link in terminals that support OSC 8 hyperlinks.
     """
     if label is None:
         label = path

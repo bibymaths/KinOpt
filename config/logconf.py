@@ -1,3 +1,10 @@
+"""Logger setup shared by KinOpt modules.
+
+Provides `setup_logger`, which writes plain records to a log file and colored records with an elapsed-time clock
+to the console. The default log folder is `paths.logs_dir` from `config.toml` (default `results/logs`), resolved
+against the project root. If the configuration cannot be loaded, `results/logs` in the folder that contains the
+`config` package is used.
+"""
 import inspect
 import logging
 import os
@@ -18,14 +25,13 @@ except Exception:
 
 
 def format_duration(seconds):
-    """
-    Format elapsed seconds as a compact human-readable duration.
+    """Format elapsed seconds as a short duration string.
 
     Args:
-        seconds: Elapsed time in seconds.
+        seconds (float): Elapsed time in seconds; truncated to an integer.
 
     Returns:
-        A string in seconds, minutes, or hours depending on duration.
+        str: `"<s>s"`, `"<m>m <s>s"` or `"<h>h <m>m <s>s"`, depending on the duration.
     """
     seconds = int(seconds)
     hours, remainder = divmod(seconds, 3600)
@@ -36,7 +42,7 @@ def format_duration(seconds):
         return f"{minutes}m {secs}s"
     return f"{secs}s"
 
-# Color mapping for console output
+# ANSI color codes for console output, by log level.
 LOG_COLORS = {
     "DEBUG": "\033[92m",  # Green
     "INFO": "\033[94m",  # Blue
@@ -48,31 +54,40 @@ LOG_COLORS = {
 }
 
 class TqdmToLogger:
+    """File-like object that forwards text written to it (for example by tqdm) to a logger.
+
+    Args:
+        logger (logging.Logger): Logger that receives the messages.
+        level (int): Log level used for each message.
+    """
+
     def __init__(self, logger, level=logging.INFO):
         self.logger = logger
         self.level = level
     def write(self, message):
+        """Log a message after stripping whitespace; empty messages are dropped.
+
+        Args:
+            message (str): Text to log.
+        """
         message = message.strip()
         if message:
             self.logger.log(self.level, message)
     def flush(self):
+        """Do nothing; present so the object can be used as a stream."""
         pass
 
 class ColoredFormatter(logging.Formatter):
-    """
-    Custom formatter to add colors to log messages and elapsed time.
-    This formatter uses ANSI escape codes to colorize the log messages based on their severity level.
-    It also includes a right-aligned clock that shows the elapsed time since the logger was initialized.
-    The elapsed time is displayed in a human-readable format (e.g., "1h 23m 45s").
-    The formatter is designed to be used with a logger that has a console handler.
-    The elapsed time is calculated from the time the logger was initialized and is displayed in a right-aligned format.
-    The formatter also ensures that the log messages are padded to a specified width, which can be adjusted using the `width` parameter.
-    The `remove_ansi` method is used to strip ANSI escape codes from the log message for accurate padding calculation.
-    The `format` method is overridden to customize the log message format, including the timestamp, logger name, log level, and message.
-    The `setup_logger` function is used to configure the logger with a file handler and a stream handler.
-    The file handler writes log messages to a specified log file, while the stream handler outputs log messages to the console.
-    The logger is set to the specified logging level, and the log file is created in the specified directory.
-    The log file is rotated based on size, and old log files are backed up.
+    """Console formatter with ANSI colors and a right-aligned elapsed-time clock.
+
+    Each record is rendered as `time - name - level - message`, colored by level, padded to `width` visible
+    characters, and followed by the time elapsed since the formatter was created (for example `1m 5s`).
+    The `fmt` string is passed to `logging.Formatter` but `format` builds its own layout.
+
+    Args:
+        fmt (str | None): Format string passed to `logging.Formatter`.
+        datefmt (str | None): Date format used for the timestamp.
+        width (int): Visible width that the message is padded to before the clock.
     """
 
     def __init__(self, fmt=None, datefmt=None, width=200):
@@ -81,10 +96,13 @@ class ColoredFormatter(logging.Formatter):
         self.width = width
 
     def format(self, record):
-        """
-        Format the log record with colors and elapsed time.
-        This method overrides the default format method to customize the log message format.
-        It includes the timestamp, logger name, log level, and message.
+        """Format a record with colors, padding and the elapsed-time clock.
+
+        Args:
+            record (logging.LogRecord): Record to format.
+
+        Returns:
+            str: The colored log line.
         """
         elapsed = (datetime.now() - self.start_time).total_seconds()
         elapsed_str = f"{LOG_COLORS['ELAPSED']}⏱ {format_duration(elapsed)}{LOG_COLORS['ENDC']}"
@@ -103,11 +121,19 @@ class ColoredFormatter(logging.Formatter):
 
     @staticmethod
     def remove_ansi(s):
-        """
-        Remove ANSI escape codes from a string.
+        """Remove ANSI escape codes from a string.
+
+        Args:
+            s (str): Text that may contain ANSI escape codes.
+
+        Returns:
+            str: The text without escape codes.
         """
         ansi_escape = re.compile(r'\x1B\[[0-?]*[ -/]*[@-~]')
         return ansi_escape.sub('', s)
+
+
+DEFAULT_LOGGER_NAME = "kinopt"
 
 
 def setup_logger(
@@ -120,21 +146,26 @@ def setup_logger(
         backup_count=5,
         mp_file_logging="main_only", # off | main_only | per_process
 ):
-    """
-    Setup a logger with colored output and file logging.
+    """Create or reset a logger with a file handler and a colored console handler.
+
+    Existing handlers on the logger are removed and propagation to the root logger is turned off, so calling
+    this again for the same name does not duplicate output. The console handler always logs at INFO and above.
 
     Args:
-        name: Logger name. If omitted, the caller module name is used.
-        log_file: Optional log file path. If omitted, a dated file is created in `log_dir`.
-        level: Logging level for handlers and the logger.
-        log_dir: Directory for file logs.
-        rotate: Whether to use `RotatingFileHandler` in the main process.
-        max_bytes: Maximum rotating log file size.
-        backup_count: Number of rotated log files to keep.
-        mp_file_logging: Multiprocessing file logging policy: `off`, `main_only`, or `per_process`.
+        name (str | None): Logger name. If None, the calling module's `__name__` is used.
+        log_file (str | None): Log file path. If None, `<log_dir>/<name>_<YYYYMMDD>.log` is used.
+        level (int): Level of the logger and of the file handler.
+        log_dir (str | Path | None): Folder for log files; created if missing. If None, the module default is used.
+        rotate (bool): Use a size-based `RotatingFileHandler`. Applies only in the main process; workers get a
+            plain `FileHandler`.
+        max_bytes (int): Maximum size of a rotating log file in bytes.
+        backup_count (int): Number of rotated log files to keep.
+        mp_file_logging (str): File logging in multiprocessing workers: `off` (no file logging in any process),
+            `main_only` (only the main process writes a file) or `per_process` (each worker writes
+            `<log_file base>.pid<PID><ext>`).
 
     Returns:
-        The configured logger.
+        logging.Logger: The configured logger.
     """
     if log_dir is None:
         log_dir = LOG_DIR
@@ -145,7 +176,7 @@ def setup_logger(
     if name is None:
         frame = inspect.stack()[1]
         module = inspect.getmodule(frame[0])
-        name = module.__name__ if module else 'phoskintime'
+        name = module.__name__ if module else DEFAULT_LOGGER_NAME
 
     if log_file is None:
         timestamp = datetime.now().strftime("%Y%m%d")
@@ -154,12 +185,11 @@ def setup_logger(
     logger = logging.getLogger(name)
     logger.setLevel(level)
 
-    # IMPORTANT: do not nuke handlers that might be inherited incorrectly unless you re-add safely
+    # Handlers are cleared and re-added below, so repeated setup does not duplicate output.
     if logger.hasHandlers():
         logger.handlers.clear()
 
-    # Detect multiprocessing worker
-    # (safe even if you don't use multiprocessing in some runs)
+    # Any process other than "MainProcess" is treated as a multiprocessing worker.
     is_worker = False
     try:
         import multiprocessing as mp
@@ -167,7 +197,6 @@ def setup_logger(
     except Exception:
         is_worker = False
 
-    # Decide file logging policy
     enable_file = True
     if mp_file_logging == "off":
         enable_file = False
@@ -176,7 +205,6 @@ def setup_logger(
     elif mp_file_logging == "per_process" and is_worker:
         enable_file = True
 
-    # File Handler (ONLY when enabled)
     if enable_file:
         if mp_file_logging == "per_process" and is_worker:
             pid = os.getpid()
@@ -199,14 +227,34 @@ def setup_logger(
         file_handler.setLevel(level)
         logger.addHandler(file_handler)
 
-    # Stream Handler (Console) — safe in all processes
     stream_handler = logging.StreamHandler()
     stream_format = ColoredFormatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
     stream_handler.setFormatter(stream_format)
     stream_handler.setLevel(logging.INFO)
     logger.addHandler(stream_handler)
 
-    # Prevent double logging via root handlers
+    # Prevent double logging via root handlers.
     logger.propagate = False
 
     return logger
+
+
+class LazyLogger:
+    """Logger that is set up on first use, so that importing a module creates no log folder or file.
+
+    It forwards every attribute to the logger returned by ``setup_logger(**kwargs)``, called once per instance.
+    A logger that already has handlers (set up by another module) is reused instead of being set up again.
+
+    Args:
+        **kwargs (Any): Arguments for ``setup_logger``; ``name`` should be given explicitly.
+    """
+
+    def __init__(self, **kwargs):
+        self._kwargs = kwargs
+        self._logger = None
+
+    def __getattr__(self, attr):
+        if self._logger is None:
+            existing = logging.getLogger(self._kwargs.get("name", DEFAULT_LOGGER_NAME))
+            self._logger = existing if existing.handlers else setup_logger(**self._kwargs)
+        return getattr(self._logger, attr)

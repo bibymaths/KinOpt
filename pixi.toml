@@ -1,6 +1,6 @@
 [workspace]
 name = "kinopt"
-version = "0.9.0"
+version = "0.10.0"
 description = "KinOpt: Optimization-based estimation of cumulative kinase effects on substrate phosphorylation, including the effects of kinase autophosphorylation on its own activity."
 authors = ["Abhinav Mishra <mishraabhinav36@gmail.com>"]
 channels = ["conda-forge", "bioconda"]
@@ -95,6 +95,11 @@ twine = "*"
 changelog = "git cliff -o docs/CHANGELOG.md"
 changelog-unreleased = "git cliff --unreleased"
 changelog-latest = "git cliff --latest -o docs/CHANGELOG.md"
+# Before tagging: label the unreleased commits with the new version, e.g. `pixi run changelog-release v0.10.0`
+changelog-release = "git cliff -o docs/CHANGELOG.md --tag"
+check-release = "python scripts/check_release.py"
+# Package build for PyPI (sdist and wheel in dist/); run in the publish environment: pixi run -e publish build-package
+build-package = "python -m build"
 
 test = "PYTHONPATH=. pytest"
 test-cov = "PYTHONPATH=. pytest --cov=. --cov-report=term-missing"
@@ -102,7 +107,6 @@ test-cov = "PYTHONPATH=. pytest --cov=. --cov-report=term-missing"
 check-import = "PYTHONPATH=. python -c \"import kinopt, processing, config, config_loader; print('project imports ok')\""
 
 kinopt-local = "PYTHONPATH=. python -m kinopt.local"
-kinopt-evol = "PYTHONPATH=. python -m kinopt.evol"
 kinopt-fitanalysis = "PYTHONPATH=. python -m kinopt.fitanalysis"
 
 docs-serve = "PYTHONPATH=. zensical serve"
@@ -110,8 +114,6 @@ docs-build = "PYTHONPATH=. zensical build"
 
 tree-clean = "tree -a -I '.git|.pixi|.venv|venv|env|ENV|__pycache__|.pytest_cache|.mypy_cache|.ruff_cache|.tox|dist|build|*.egg-info|results_*|result_*|logs|.ipynb_checkpoints'"
 
-build-package = "python -m build"
-publish-pypi = "twine upload dist/*"
 
 [environments]
 default = { solve-group = "default" }

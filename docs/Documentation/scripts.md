@@ -42,3 +42,38 @@ python scripts/curve_similarity.py \
 - Scale-dependent: only compare values within the same dataset/scale
 
 ---
+### `kinopt_network_readout.py`
+
+**Purpose:** Read out the fitted network from a results workbook: the kinase activities
+$a_k(t) = \sum_j \beta_{kj} X_{kj}(t)$, each kinase's contribution $\alpha_{ik}\, a_k(t)$ to each target site, and
+in-silico knockouts (one α set to 0, the others renormalized).
+
+**Inputs / outputs:** reads `data/kinopt_results.xlsx` (set in the script, `XLSX`); writes CSV tables to
+`results_scripts/figures_kinopt/`.
+
+```bash
+python scripts/kinopt_network_readout.py
+```
+
+### `kinopt_network_viz.py`
+
+**Purpose:** Figures (PDF and SVG) from the tables of `kinopt_network_readout.py`, in
+`results_scripts/figures_kinopt/`. Uses Graphviz through pydot when available.
+
+```bash
+python scripts/kinopt_network_viz.py
+```
+
+### `make_kinopt_diagram.py`
+
+**Purpose:** Schematic diagrams of the constraint structure (Graphviz via pygraphviz or pydot), written to PNG files
+in the current folder.
+
+```bash
+pixi run -e viz python scripts/make_kinopt_diagram.py
+```
+
+### `build_brand.py`
+
+**Purpose:** Regenerates the logo, wordmarks and favicons in `docs/assets/brand/` (development only; see the
+README in that folder).

@@ -1,3 +1,5 @@
+"""Input loading and scaling, output file organization and the HTML report for kinopt.local."""
+
 import os, re, shutil
 from pathlib import Path
 import pandas as pd
@@ -7,14 +9,13 @@ from kinopt.local.config.constants import INPUT1, INPUT2
 
 
 def format_duration(seconds):
-    """
-    Formats a duration in seconds into a human-readable string.
-    - If less than 60 seconds, returns in seconds.
-    - If less than 3600 seconds, returns in minutes.
-    - If more than 3600 seconds, returns in hours.
+    """Format a duration as seconds, minutes or hours with two decimals.
 
-    :param seconds:
-    :return: Formatted string
+    Args:
+        seconds (float): Duration in seconds.
+
+    Returns:
+        str: ``"<x> sec"`` below 60 s, ``"<x> min"`` below 3600 s, ``"<x> hr"`` otherwise.
     """
     if seconds < 60:
         return f"{seconds:.2f} sec"
@@ -25,27 +26,42 @@ def format_duration(seconds):
 
 
 def copy_workbook_to_ode_data_dir(out_file, ode_data_dir, requested):
-    """
-    Copy the results workbook into ode_data_dir only when requested (it may overwrite an existing workbook there).
+    """Copy the results workbook into ``ode_data_dir`` if requested.
 
-    :return: Path of the copy, or None when not requested
+    An existing workbook with the same name there is overwritten.
+
+    Args:
+        out_file (str | Path): Path of the results workbook.
+        ode_data_dir (str | Path): Destination directory.
+        requested (bool): Whether to copy at all.
+
+    Returns:
+        Path | None: Path of the copy, or ``None`` when not requested.
     """
     if not requested:
         return None
+    Path(ode_data_dir).mkdir(parents=True, exist_ok=True)
     dest = Path(ode_data_dir) / Path(out_file).name
     shutil.copy(out_file, dest)
     return dest
 
 
 def load_and_scale_data(estimate_missing, scaling_method, split_point, seg_points):
-    """
-    Load and scale the data from the specified input files.
+    """Read input1 and input2, scale the input1 time series and parse the input2 kinase lists.
 
-    :param estimate_missing:
-    :param scaling_method:
-    :param split_point:
-    :param seg_points:
-    :return: Time series data, interaction data, observed data
+    The ``Kinase`` column of input2 (``{KIN1,KIN2}`` strings) becomes a list of names. When
+    ``estimate_missing`` is false, input2 rows are dropped unless all their kinases appear as a GeneID
+    of input1 (the first input1 row is not considered).
+
+    Args:
+        estimate_missing (bool): Keep input2 rows whose kinases have no input1 rows.
+        scaling_method (str): Scaling method for the ``x1`` ... ``x14`` columns (see ``apply_scaling``).
+        split_point (int): Split column index for ``temporal`` scaling.
+        seg_points (list[int] | None): Segment boundaries for ``segmented`` scaling.
+
+    Returns:
+        tuple: ``(full_df, interaction_df, observed)``: scaled input1, input2 with parsed kinase lists,
+        and the input1 rows of the input2 sites (inner merge on ``GeneID`` and ``Psite``).
     """
     full_hgnc_df = pd.read_csv(INPUT1)
     time_series_cols = [f'x{i}' for i in range(1, 15)]
@@ -65,22 +81,33 @@ def load_and_scale_data(estimate_missing, scaling_method, split_point, seg_point
 
 
 def apply_scaling(df, cols, method, split_point, seg_points):
-    """
-    Apply scaling to the specified columns of a DataFrame based on the given method.
-    The scaling methods include:
-    - 'min_max': Min-Max scaling
-    - 'log': Logarithmic scaling
-    - 'temporal': Temporal scaling (two segments)
-    - 'segmented': Segmented scaling (multiple segments)
-    - 'slope': Slope scaling
-    - 'cumulative': Cumulative scaling
+    """Scale the time-series columns of a DataFrame in place.
 
-    :param df:
-    :param cols:
-    :param method:
-    :param split_point:
-    :param seg_points:
-    :return: df
+    Methods:
+
+    - ``"min_max"``: each row (series) scaled to [0, 1].
+    - ``"log"``: natural logarithm of each value.
+    - ``"temporal"``: ``cols[:split_point]`` and ``cols[split_point:]`` min-max scaled separately, each
+      column across rows.
+    - ``"segmented"``: each segment ``cols[seg_points[i]:seg_points[i + 1]]`` min-max scaled, each column
+      across rows.
+    - ``"slope"``: first differences along time (first column 0), each column min-max scaled across rows.
+    - ``"cumulative"``: cumulative sums along time, each column min-max scaled across rows.
+
+    Any other method (including ``"none"``) leaves the data unchanged.
+
+    Args:
+        df (DataFrame): Data to scale; modified in place.
+        cols (list[str]): Time-series column names, in time order.
+        method (str): Scaling method (see above).
+        split_point (int): Split column index for ``"temporal"``.
+        seg_points (list[int] | None): Segment boundaries (column indices) for ``"segmented"``.
+
+    Returns:
+        DataFrame: ``df``.
+
+    Raises:
+        ValueError: ``method`` is ``"segmented"`` and ``seg_points`` is empty or ``None``.
     """
     if method == 'min_max':
         scaler = MinMaxScaler()
@@ -107,25 +134,21 @@ def apply_scaling(df, cols, method, split_point, seg_points):
 
 
 def create_report(results_dir: str, output_file: str = "report.html"):
-    """
-    Creates a single global report HTML file from all gene folders inside the results directory.
+    """Write one HTML report covering every subfolder of the results directory.
 
-    For each gene folder (e.g. "ABL2"), the report will include:
-      - All PNG plots and interactive HTML plots displayed in a grid with three plots per row.
-      - Each plot is confined to a fixed size of 900px by 900px.
-      - Data tables from XLSX or CSV files in the gene folder are displayed below the plots, one per row.
+    Each subfolder except ``General`` and ``logs`` gets a section (in sorted order) with its PNG plots in a
+    grid of 500 x 500 px cells, four per row, followed by its XLSX files rendered as tables.
 
     Args:
-        results_dir (str): Path to the root results directory.
-        output_file (str): Name of the generated global report file (placed inside results_dir).
+        results_dir: Results directory (as organized by ``organize_output_files``).
+        output_file: File name of the report, written inside ``results_dir``.
     """
-    # Gather gene folders (skip "General" and "logs")
+    # Gene folders: every subfolder except "General" and "logs"
     gene_folders = [
         d for d in os.listdir(results_dir)
         if os.path.isdir(os.path.join(results_dir, d)) and d not in ("General", "logs")
     ]
 
-    # Build HTML content with updated CSS for spacing.
     html_parts = [
         "<html>",
         "<head>",
@@ -136,12 +159,12 @@ def create_report(results_dir: str, output_file: str = "report.html"):
         "h1 { color: #333; }",
         "h2 { color: #555; font-size: 1.8em; border-bottom: 1px solid #ccc; padding-bottom: 5px; }",
         "h3 { color: #666; font-size: 1.4em; margin-top: 10px; margin-bottom: 10px; }",
-        # /* CSS grid for plots: two per row, fixed size 500px x 500px, extra space between rows */
+        # Plot grid: four 500 x 500 px cells per row
         ".plot-container {",
         "  display: grid;",
         "  grid-template-columns: repeat(4, 500px);",
         "  column-gap: 20px;",
-        "  row-gap: 40px;",  # /* extra vertical gap */
+        "  row-gap: 40px;",
         "  justify-content: left;",
         "  margin-bottom: 20px;",
         "}",
@@ -155,7 +178,7 @@ def create_report(results_dir: str, output_file: str = "report.html"):
         "  object-fit: contain;",
         "  border: none;",
         "}",
-        # /* Data tables: full width, one per row */
+        # Data tables: one per row, half the page width
         ".data-table {",
         "  width: 50%;",
         "  margin-bottom: 20px;",
@@ -176,12 +199,10 @@ def create_report(results_dir: str, output_file: str = "report.html"):
         "<h1>Kinase Optimization Report</h1>"
     ]
 
-    # For each gene folder, create a section in the report.
     for gene in sorted(gene_folders):
         gene_folder = os.path.join(results_dir, gene)
         html_parts.append(f"<h2>Protein Group: {gene}</h2>")
 
-        # Create grid container for fixed-size plots.
         html_parts.append('<div class="plot-container">')
         files = sorted(os.listdir(gene_folder))
         for filename in files:
@@ -194,7 +215,7 @@ def create_report(results_dir: str, output_file: str = "report.html"):
                     )
         html_parts.append('</div>')  # End of plot container
 
-        # Data tables: display XLSX or CSV files from the gene folder, one per row.
+        # Data tables: XLSX files of the folder, one per row
         for filename in files:
             file_path = os.path.join(gene_folder, filename)
             if os.path.isfile(file_path) and filename.endswith(".xlsx"):
@@ -210,45 +231,38 @@ def create_report(results_dir: str, output_file: str = "report.html"):
     html_parts.append("</body>")
     html_parts.append("</html>")
 
-    # Write the report into the results directory.
     output_path = os.path.join(results_dir, output_file)
     with open(output_path, "w", encoding="utf-8") as f:
         f.write("\n".join(html_parts))
 
 
-def organize_output_files(*directories):
-    """
-    Function to organize output files into protein-specific folders.
-    It moves files matching the pattern 'protein_name_*.{json,svg,png,html,csv,xlsx}'
-    into a folder named after the protein (e.g., 'ABL2') and moves all other files
-    into a 'General' folder within the same directory.
+def organize_output_files(*directories, genes=None, keep=()):
+    """Sort the files of each directory into per-gene folders and a ``General`` folder.
 
-    :param directories:
+    A file named ``<gene>_...`` for one of ``genes`` is moved to the folder ``<gene>`` (e.g. ``ABL2_fit_.png`` to
+    ``ABL2/``). Files named in ``keep`` stay where they are; all other files go to ``General``. Subdirectories
+    are not touched; a path that is not a directory is skipped with a printed warning.
+
+    Args:
+        *directories (str | Path): Directories to organize.
+        genes (Iterable[str] | None): Gene names that get their own folder. If None, no file is filed by gene.
+        keep (Iterable[str]): File names left in place (e.g. the results workbook).
     """
-    protein_regex = re.compile(r'([A-Za-z0-9]+)_.*\.(json|svg|png|html|csv|xlsx)$')
+    # Longest names first, so that a gene whose name extends another's is matched to the right folder.
+    gene_names = sorted(set(genes or ()), key=len, reverse=True)
+    keep = set(keep)
 
     for directory in directories:
         if not os.path.isdir(directory):
             print(f"Warning: '{directory}' is not a valid directory. Skipping.")
             continue
 
-        # Move files matching the protein pattern.
-        for filename in os.listdir(directory):
-            file_path = os.path.join(directory, filename)
-            if os.path.isfile(file_path):
-                match = protein_regex.search(filename)
-                if match:
-                    protein = match.group(1)
-                    protein_folder = os.path.join(directory, protein)
-                    os.makedirs(protein_folder, exist_ok=True)
-                    destination_path = os.path.join(protein_folder, filename)
-                    shutil.move(file_path, destination_path)
-
-        # After protein files have been moved, move remaining files to a "General" folder.
         general_folder = os.path.join(directory, "General")
-        os.makedirs(general_folder, exist_ok=True)
         for filename in os.listdir(directory):
             file_path = os.path.join(directory, filename)
-            if os.path.isfile(file_path):
-                destination_path = os.path.join(general_folder, filename)
-                shutil.move(file_path, destination_path)
+            if not os.path.isfile(file_path) or filename in keep:
+                continue
+            gene = next((g for g in gene_names if filename.startswith(f"{g}_")), None)
+            target = os.path.join(directory, gene) if gene else general_folder
+            os.makedirs(target, exist_ok=True)
+            shutil.move(file_path, os.path.join(target, filename))

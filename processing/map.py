@@ -1,28 +1,46 @@
+"""Map KinOpt and TFopt results onto kinase, TF and mRNA tables for network tools such as Cytoscape.
+
+Run as a script (`python -m processing.map`) to read `data/kinopt_results.xlsx` and `data/tfopt_results.xlsx`
+(sheet `Alpha Values`) and write to `mapping/`:
+
+- `mapping.csv`: one row per (mRNA, phosphosite) with its kinases, TFs and their weights.
+- `mapping_.csv`: Cytoscape edge table (`Source, Target, Interaction, Strength, Psite`).
+- `nodes.csv`: Cytoscape node table (`Node, Type, Psite`).
+- `mapping_<model>.csv` and `mapping_<model>_.csv`: the two mapping tables with a `Kinetic_strength` column,
+  for each ODE model (`Distributive`, `Successive`, `Random`) whose results file
+  `<model>_results/<model>/<model>_results.xlsx` exists.
+
+TFopt is a PhosKinTime module that is not part of this repository; its results file has to be provided.
+The `mapping/` folder in the repository root is created when results are written, not on import.
+"""
 import os
 from os.path import exists
 
 import pandas as pd
 from pathlib import Path
-from config.logconf import setup_logger
+from config.logconf import LazyLogger
 
-logger = setup_logger()
+logger = LazyLogger(name=__name__)
 
-ROOT = Path(__file__).resolve().parent.parent  # …/phoskintime
+ROOT = Path(__file__).resolve().parent.parent  # repository root
 BASE = Path(__file__).parent  # …/processing
 MAPPING = ROOT / "mapping"
-os.makedirs(MAPPING, exist_ok=True)
 
 def map_optimization_results(tf_file_path, kin_file_path, sheet_name='Alpha Values'):
-    """
-    Reads the TF-mRNA optimization results from an Excel file and maps mRNA to each TF.
+    """Combine kinase-phosphosite and TF-mRNA weights into one table per (mRNA, phosphosite).
+
+    From the TF results, keeps rows with `Value > 1e-3` and joins the TFs and their values per `mRNA` into
+    comma-separated strings. From the kinase results, keeps rows with `Alpha > 1e-3`, renames `Gene` to `mRNA`
+    and joins the kinases and their alphas per `(mRNA, Psite)`. The kinase table is then left-joined with the
+    TF table on `mRNA`. A TF entry equal to the one in the row above is blanked for readability.
 
     Args:
-        tf_file_path: Path to the Excel file containing TF-mRNA optimization results.
-        kin_file_path: Path to the Excel file containing Kinase-Phosphorylation optimization results.
-        sheet_name: The name of the sheet in the Excel file to read from. Default is 'Alpha Values'.
+        tf_file_path (str | Path): Excel file with TF-mRNA results (columns `mRNA`, `TF`, `Value`).
+        kin_file_path (str | Path): Excel file with KinOpt results (columns `Gene`, `Psite`, `Kinase`, `Alpha`).
+        sheet_name (str): Sheet to read from both files.
 
     Returns:
-        pd.DataFrame: A DataFrame containing the mapped TF, mRNA, Psite, and Kinase information.
+        pd.DataFrame: Columns `mRNA, Psite, Kinase, Kinase_strength, TF, TF_strength`.
     """
     # --- TF mapping ---
     tfopt_file = pd.ExcelFile(tf_file_path)
@@ -59,15 +77,18 @@ def map_optimization_results(tf_file_path, kin_file_path, sheet_name='Alpha Valu
 
 
 def create_cytoscape_table(mapping_csv_path):
-    """
-    Creates a Cytoscape-compatible edge table from a mapping file.
+    """Build a Cytoscape edge table from a mapping CSV written from `map_optimization_results`.
 
-    Parameters:
-        mapping_csv_path (str): Path to the input CSV file with columns:
-                                TF, TF_strength, mRNA, Psite, Kinase, Kinase_strength
+    Each kinase in a row gives a `phosphorylates` edge from the kinase to the mRNA, carrying the row's phosphosite.
+    Each TF gives a `regulates` edge from the TF to the mRNA with an empty phosphosite. Strengths are matched to
+    kinases and TFs by position in their comma-separated lists.
+
+    Args:
+        mapping_csv_path (str | Path): CSV file with columns `mRNA, Psite, Kinase, Kinase_strength, TF,
+            TF_strength`.
 
     Returns:
-        table (pd.DataFrame): Edge table with columns [Source, Target, Interaction, Strength]
+        pd.DataFrame: Columns `Source, Target, Interaction, Strength, Psite`; kinase edges first, then TF edges.
     """
     df = pd.read_csv(mapping_csv_path)
 
@@ -110,24 +131,29 @@ def create_cytoscape_table(mapping_csv_path):
     return edge_df
 
 def add_kinetic_strength_columns(mapping_path, mapping__path, excel_path, suffix):
-    """
-    Adds kinetic strength columns to the mapping files based on the provided Excel file.
+    """Add a `Kinetic_strength` column from ODE model results to both mapping tables.
+
+    For a gene and phosphosite, the strength is the value in column `S<i>` (first row) of the sheet
+    `<gene>_params`, where `i` is the 1-based position of the phosphosite among that gene's phosphosites in
+    order of first appearance in the mapping table. Missing sheets, columns or sites give an empty value.
+    Writes `mapping/mapping_<suffix>.csv` and `mapping/mapping_<suffix>_.csv`.
 
     Args:
-        mapping_path (str): Path to the first mapping file.
-        mapping__path (str): Path to the second mapping file.
-        excel_path (str): Path to the Excel file containing kinetic strength data.
-        suffix (str): Suffix to append to the output files.
-
+        mapping_path (str | Path): Mapping table with columns `mRNA` and `Psite` (`mapping.csv`).
+        mapping__path (str | Path): Edge table with columns `Target` and `Psite` (`mapping_.csv`).
+        excel_path (str | Path): Excel file of ODE model results with one `<gene>_params` sheet per gene.
+        suffix (str): Name added to the output file names, for example the model name.
     """
     mapping = pd.read_csv(mapping_path)
     mapping_ = pd.read_csv(mapping__path)
     all_sheets = pd.read_excel(excel_path, sheet_name=None)
 
     def build_psite_order(df, gene_col):
+        """Return, per gene, its phosphosites in order of first appearance."""
         return df.groupby(gene_col)["Psite"].apply(lambda x: list(dict.fromkeys(x))).to_dict()
 
     def get_strength(gene, psite, psite_order):
+        """Return the `S<i>` value for a gene and phosphosite, or None if it cannot be found."""
         sheet = all_sheets.get(f"{gene}_params")
         if sheet is None:
             return None
@@ -138,6 +164,7 @@ def add_kinetic_strength_columns(mapping_path, mapping__path, excel_path, suffix
             return None
 
     def enrich(df, gene_col, psite_order):
+        """Return a copy of `df` with the `Kinetic_strength` column added."""
         df = df.copy()
         df["Kinetic_strength"] = df.apply(lambda row: get_strength(row[gene_col], row["Psite"], psite_order), axis=1)
         return df
@@ -148,18 +175,22 @@ def add_kinetic_strength_columns(mapping_path, mapping__path, excel_path, suffix
     updated = enrich(mapping, "mRNA", order_map)
     updated_ = enrich(mapping_, "Target", order_map_)
 
+    os.makedirs(MAPPING, exist_ok=True)
     updated.to_csv(ROOT / MAPPING / f"mapping_{suffix}.csv", index=False)
     updated_.to_csv(ROOT / MAPPING / f"mapping_{suffix}_.csv", index=False)
 
 def generate_nodes(edge_df):
-    """
-    Infers node types and aggregates all phosphorylation sites per target node from phosphorylation edges.
+    """Build a Cytoscape node table from an edge table.
+
+    Sources of `regulates` edges are typed `TF`; all other nodes, including the targets of `regulates` edges,
+    are typed `Kinase`. A node keeps the type from the first edge it appears in. The phosphosites of
+    `phosphorylates` edges are collected per target node.
 
     Args:
-        edge_df (pd.DataFrame): Must have columns ['Source', 'Target', 'Interaction', 'Psite']
+        edge_df (pd.DataFrame): Edge table with columns `Source, Target, Interaction, Psite`.
 
     Returns:
-        pd.DataFrame: DataFrame with columns ['Node', 'Type', 'Psite']
+        pd.DataFrame: Columns `Node, Type, Psite`, with the sorted phosphosites joined by `", "`.
     """
     node_info = {}
 
@@ -167,7 +198,6 @@ def generate_nodes(edge_df):
         src, tgt, interaction = row["Source"], row["Target"], row["Interaction"]
         psite = row.get("Psite", "")
 
-        # Source
         if interaction == "regulates":
             node_info.setdefault(src, {"Type": "TF", "Psite_set": set()})
             node_info.setdefault(tgt, {"Type": "Kinase", "Psite_set": set()})
@@ -190,30 +220,27 @@ def generate_nodes(edge_df):
 
 
 if __name__ == "__main__":
+    os.makedirs(MAPPING, exist_ok=True)
 
-    # Path to the Excel file of mRNA-TF optimization results
+    # TFopt (mRNA-TF) and KinOpt (kinase-phosphosite) result files
     tf_file_path = ROOT / "data" / "tfopt_results.xlsx"
     kin_file_path = ROOT / "data" / "kinopt_results.xlsx"
 
-    # Call the function to map optimization results
     mapped_df = map_optimization_results(tf_file_path, kin_file_path)
 
-    # Save the mapped DataFrame to a CSV file
     mapped_df.to_csv('mapped_TF_mRNA_phospho.csv', index=False)
 
     # Create a Cytoscape-compatible edge table
     edge_table = create_cytoscape_table('mapped_TF_mRNA_phospho.csv')
 
-    # Save the edge table to a CSV file
     edge_table.to_csv('mapping_table.csv', index=False)
 
     # Generate nodes for Cytoscape
     nodes_df = generate_nodes(edge_table)
 
-    # Save the nodes DataFrame to a CSV file
     nodes_df.to_csv('nodes.csv', index=False)
 
-    # Move the files to the data folder
+    # Move the files to the mapping folder
     os.rename('nodes.csv', ROOT / MAPPING / 'nodes.csv')
     os.rename('mapped_TF_mRNA_phospho.csv', ROOT / MAPPING / 'mapping.csv')
     os.rename('mapping_table.csv', ROOT / MAPPING / 'mapping_.csv')
@@ -241,8 +268,7 @@ if __name__ == "__main__":
                   ROOT / MAPPING / 'mapping_.csv']:
         logger.info(f"{fpath.as_uri()}")
 
-# Note: The following comment is an example of how to handle missing data
-# PAK2 is not included in the mapping file because it doesn't exist in the input4.csv file.
+# Note on genes missing from the mapping, for example PAK2:
 
 """ 
 PAK2 doesn't exist in CollectTRI (so also not in input4.csv) but it is  

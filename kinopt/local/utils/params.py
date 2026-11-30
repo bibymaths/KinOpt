@@ -1,18 +1,28 @@
+"""Parameter extraction and fit metrics for kinopt.local."""
+
 import numpy as np
 from kinopt.local.objfn import estimated_series
 
 
 def extract_parameters(P_initial, gene_kinase_counts, total_alpha, unique_kinases, K_index, optimized_params):
-    """
-    Extracts the alpha and beta parameters from the optimized parameters.
+    """Split the flat parameter vector into labelled alpha and beta values.
 
-    :param P_initial:
-    :param gene_kinase_counts:
-    :param total_alpha:
-    :param unique_kinases:
-    :param K_index:
-    :param optimized_params:
-    :return: Alpha and beta values as dictionaries
+    The vector holds all alpha values first (site by site, kinases in the order listed for the site), then
+    all beta values (kinase by kinase in ``unique_kinases`` order, rows in ``K_index`` order).
+
+    Args:
+        P_initial (dict): Site data keyed by ``(gene, psite)``; ``P_initial[key]['Kinases']`` lists the
+            kinases of the site.
+        gene_kinase_counts (ndarray): Number of kinases (alpha values) per site.
+        total_alpha (int): Number of alpha values; the beta values start at this offset.
+        unique_kinases (list): Kinases in the sorted order used for the beta offsets.
+        K_index (dict): Maps a kinase to its list of ``(psite, series)`` rows from input1.
+        optimized_params (ndarray): Flat parameter vector.
+
+    Returns:
+        tuple: ``(alpha_values, beta_values)``. ``alpha_values`` maps ``(gene, psite)`` to a dict
+        ``{kinase: alpha}``; ``beta_values`` maps ``(kinase, psite)`` to beta, where ``psite`` is the
+        Psite of the kinase's input1 row.
     """
     alpha_values = {}
     alpha_start = 0
@@ -32,6 +42,28 @@ def extract_parameters(P_initial, gene_kinase_counts, total_alpha, unique_kinase
 def compute_metrics(optimized_params, P_init_dense, t_max, gene_alpha_starts, gene_kinase_counts,
                     gene_kinase_idx, total_alpha, kinase_beta_starts, kinase_beta_counts,
                     K_data, K_indices, K_indptr):
+    """Compute the fitted series, residuals and error metrics for a parameter vector.
+
+    Args:
+        optimized_params (ndarray): Flat parameter vector (alpha values, then beta values).
+        P_init_dense (ndarray): Observed site series, shape (n_sites, n_time).
+        t_max (int): Number of time points.
+        gene_alpha_starts (ndarray): Offset of each site's first alpha value.
+        gene_kinase_counts (ndarray): Number of kinases per site.
+        gene_kinase_idx (ndarray): Kinase index of each alpha value.
+        total_alpha (int): Number of alpha values.
+        kinase_beta_starts (ndarray): Offset of each kinase's first beta value (relative to ``total_alpha``).
+        kinase_beta_counts (ndarray): Number of beta values (input1 rows) per kinase.
+        K_data (ndarray): CSR data of the kinase series matrix.
+        K_indices (ndarray): CSR column indices of the kinase series matrix.
+        K_indptr (ndarray): CSR row pointers of the kinase series matrix.
+
+    Returns:
+        tuple: ``(P_est, residuals, mse, rmse, mae, mape, r_squared)``. ``P_est`` is the prediction
+        clipped at 0, shape (n_sites, n_time); ``residuals = P_init_dense - P_est``. MAPE is in percent
+        and skips entries whose observed value is below 1e-12 in magnitude. R-squared is NaN when the
+        observed data have (near) zero variance.
+    """
     P_est = estimated_series(
         optimized_params, t_max, P_init_dense.shape[0],
         gene_alpha_starts, gene_kinase_counts, gene_kinase_idx,

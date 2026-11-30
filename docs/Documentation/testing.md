@@ -1,7 +1,5 @@
 # Testing
 
-This page describes the current test posture for the modules present in this repository.
-
 ---
 
 ## Running Tests
@@ -9,52 +7,38 @@ This page describes the current test posture for the modules present in this rep
 From the project root:
 
 ```bash
-pixi run test
+pixi run -e dev test
+pixi run -e dev check-import
 ```
 
 With coverage:
 
 ```bash
-pixi run test-cov
+pixi run -e dev test-cov
 ```
 
-The test configuration is in `pytest.ini`.
+The test configuration is in `pytest.ini`. The tests use small synthetic inputs and need no files from `data/`
+(which is not tracked).
 
 ---
 
-## Current Coverage Priorities
+## Test files
 
-The highest-value tests for this repository are:
-
-- Configuration loading with `config_loader.load()`.
-- CLI parsing in `config.cli`.
-- Logger setup behavior in `config.logconf`.
-- Input cleanup and mapping behavior in `processing.cleanup` and `processing.map`.
-- Small synthetic optimization runs through `kinopt.local` and `kinopt.evol`.
-- Post-fit and KKT diagnostics in `kinopt.fitanalysis` and `kinopt.optimality`.
-
----
-
-## Unit Test Pattern
-
-Use pytest fixtures such as `tmp_path` for file-I/O behavior:
-
-```python
-from config.logconf import setup_logger
-
-
-def test_logger_creates_log_dir(tmp_path):
-    log_dir = str(tmp_path / "logs")
-    setup_logger(name="test", log_dir=log_dir)
-    assert (tmp_path / "logs").exists()
-```
+| File | What it checks |
+|---|---|
+| `tests/test_k1_kinase_ordering.py` | Each kinase's activity uses only its own series; reordering `input2` rows changes no result; the written `Estimated` sheet reproduces with each kinase's own β; a mismatched kinase row layout is rejected (defect K1) |
+| `tests/test_scipy_slsqp.py` | `scipy-slsqp` converges with constraint residuals ≤ 1e-10 and stays within the bounds |
+| `tests/test_multistart_selection.py` | Multistart ranking: feasible and successful starts by objective; infeasible starts by violation |
+| `tests/test_input_consistency.py` | Sites without input1 rows, duplicated sites and kinases without series raise errors |
+| `tests/test_ode_copy_option.py` | The workbook is copied into `ode_data_dir` only with `--copy_to_ode_data_dir` |
+| `tests/test_start_seed.py` | The starting values come from `start_seed` |
+| `tests/test_multistart_settings.py` | `n_starts` and `jitter_scale` reach the multistart |
+| `tests/test_default_config.py` | The default method and multistart settings |
+| `tests/test_gitignore.py` | The exclusions listed in `AGENTS.md` are ignored by git |
 
 ---
 
-## Integration Test Pattern
+## Writing tests
 
-Useful integration tests should use small synthetic CSV files and assert concrete outputs:
-
-- Run `processing.cleanup` on a minimal raw fixture.
-- Run `kinopt.local` with a small input table.
-- Run `kinopt.fitanalysis` or `kinopt.optimality` against generated result files.
+Write the test first and see it fail. Use synthetic inputs (see `tests/test_k1_kinase_ordering.py` for a small
+kinase/site layout) and `tmp_path` for files; do not depend on `data/` or on results folders.

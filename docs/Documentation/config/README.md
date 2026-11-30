@@ -17,8 +17,12 @@ config/
 
 ## `config.cli`
 
-`config.cli` parses the optimization mode used by command-line entry points. The supported modes are the modes wired by
-the KinOpt workflows, including local and evolutionary optimization.
+`config.cli` is a Typer wrapper with two commands, run as `python -m config.cli <command>`:
+
+- `kinopt`: runs `python -m kinopt.local` and passes every further option through, e.g.
+  `python -m config.cli kinopt --method scipy-slsqp`.
+- `clean`: deletes caches and build artifacts (`__pycache__`, `build`, `dist`, `*.egg-info`, …) in the
+  repository, without entering `.git`, `.pixi` or virtual environments.
 
 ---
 

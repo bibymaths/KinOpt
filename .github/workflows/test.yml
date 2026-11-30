@@ -1,0 +1,37 @@
+# Tests, import check and docs build on every push and pull request.
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests, import check, docs build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: prefix-dev/setup-pixi@v0.8.8
+        with:
+          pixi-version: latest
+          cache: true
+          environments: dev docs
+
+      - name: Import check
+        run: pixi run -e dev check-import
+
+      - name: Tests
+        run: pixi run -e dev test
+
+      - name: Docs build
+        run: pixi run -e docs docs-build

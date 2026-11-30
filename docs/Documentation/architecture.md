@@ -12,7 +12,7 @@ workflow.
 | `processing/` | Cleans input data and maps optimization results to network-oriented tables |
 | `kinopt/local/` | Runs constrained local kinase-phosphorylation optimization |
 | `kinopt/fitanalysis/` | Provides post-fit analysis helpers |
-| `kinopt/optimality/` | Provides KKT, feasibility, sensitivity, and reporting utilities |
+| `kinopt/optimality/` | Checks the constraints of a results workbook; summarizes residuals and observed values |
 | `config/` | Provides CLI parsing and logging helpers |
 | `config_loader.py` | Loads `config.toml` and mode-specific configuration overrides |
 
@@ -32,7 +32,7 @@ flowchart TD
     subgraph opt ["kinopt/"]
         D["local/<br/>JAXopt-based constrained optimization"]
         F["fitanalysis/<br/>post-fit analysis helpers"]
-        G["optimality/<br/>KKT and feasibility diagnostics"]
+        G["optimality/<br/>constraint check and summaries"]
     end
 
     subgraph runtime ["runtime configuration"]
