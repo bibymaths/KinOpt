@@ -25,7 +25,7 @@ fonts SIL OFL 1.1, code MIT), under their own licenses as noted in the site file
 ## Python dependencies (installed separately, not distributed)
 
 KinOpt's runtime dependencies are installed by Pixi (`pixi.toml`) or pip (`pyproject.toml`); none is bundled.
-Versions as resolved in `pixi.lock` at release 0.10.0:
+Versions as resolved in `pixi.lock` (0.10.0; PyArrow from 0.11.0):
 
 | Package | Version | License |
 |---|---|---|
@@ -42,6 +42,7 @@ Versions as resolved in `pixi.lock` at release 0.10.0:
 | openpyxl | 3.1.5 | MIT |
 | adjustText | 1.3.0 | MIT |
 | joblib | 1.5.3 | BSD-3-Clause |
+| PyArrow | 24.0.0 | Apache-2.0 (run-bundle tables in Parquet, from 0.11.0) |
 
 The development, documentation and visualization environments in `pixi.toml` add further tools under their own
 licenses.
