@@ -1,45 +1,20 @@
 # API Reference
 
-This reference only documents importable modules and packages that exist in this repository.
+Generated from the docstrings of every module in the repository's Python packages (Google style). Each section
+lists a package and all its submodules.
 
-## Optimization
+## kinopt
 
-::: kinopt.local.config.constants
+::: kinopt
 
-::: kinopt.local.config.logconf
+## processing
 
-::: kinopt.local.exporter.plotout 
+::: processing
 
-::: kinopt.local.exporter.sheetutils
+## config
 
-::: kinopt.local.objfn.minfn 
+::: config
 
-::: kinopt.local.opt.optrun
-
-::: kinopt.local.optcon.construct
-
-::: kinopt.local.utils.iodata
-
-::: kinopt.local.utils.params
-
-## Fit Analysis
-
-::: kinopt.fitanalysis.helpers.postfit
-
-## Optimality and KKT Utilities
-
-::: kinopt.optimality.KKT
-
-## Data Processing
-
-::: processing.cleanup
-
-::: processing.map
-
-## Runtime Configuration
-
-::: config.cli
-
-::: config.logconf
+## config_loader
 
 ::: config_loader
