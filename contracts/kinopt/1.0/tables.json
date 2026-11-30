@@ -156,10 +156,22 @@
           "description": "largest |Σα−1|, |Σβ−1| or bound violation"
         },
         {
+          "name": "kkt_stationarity",
+          "dtype": "float64",
+          "nullable": true,
+          "description": "relative KKT stationarity residual (SLSQP's multipliers)"
+        },
+        {
+          "name": "kkt_passed",
+          "dtype": "bool",
+          "nullable": false,
+          "description": "the KKT conditions pass (default tolerances)"
+        },
+        {
           "name": "accepted",
           "dtype": "bool",
           "nullable": false,
-          "description": "success and residual <= 1e-10"
+          "description": "success, residual <= 1e-10 and kkt_passed"
         },
         {
           "name": "selected",

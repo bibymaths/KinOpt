@@ -52,7 +52,10 @@ TABLES = {
                    "columns": [c("start", I), c("seed", I), c("objective", F, True),
                                c("success", B, description="the solver converged"),
                                c("residual", F, True, description="largest |Σα−1|, |Σβ−1| or bound violation"),
-                               c("accepted", B, description="success and residual <= 1e-10"),
+                               c("kkt_stationarity", F, True, description="relative KKT stationarity residual "
+                                                                           "(SLSQP's multipliers)"),
+                               c("kkt_passed", B, description="the KKT conditions pass (default tolerances)"),
+                               c("accepted", B, description="success, residual <= 1e-10 and kkt_passed"),
                                c("selected", B, description="the start written to the workbook")]},
     "metrics": {"core": True, "description": "The workbook's Summary sheet: one row per metric (numeric value or "
                 "text).",

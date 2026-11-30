@@ -140,9 +140,17 @@ def build_tables(results_dir) -> tuple[dict, dict]:
     residual = np.array(residual)
     succ = ms.set_index("start_id").loc[start_ids, "success"].astype(bool).to_numpy()
     selected = int(run_config.get("selected_start", int(start_ids[np.argmin(funs)])))
+    by_start = ms.set_index("start_id").loc[start_ids]
+    if "kkt_passed" in by_start:
+        kkt_passed = by_start["kkt_passed"].astype(bool).to_numpy()
+        kkt_stat = by_start["kkt_stationarity"].astype(float).to_numpy()
+    else:  # a run without per-start KKT verdicts
+        kkt_passed, kkt_stat = np.zeros(len(start_ids), dtype=bool), np.full(len(start_ids), np.nan)
     t["multistart"] = pd.DataFrame({"start": start_ids.astype(np.int64), "seed": seeds.astype(np.int64),
                                     "objective": funs, "success": succ, "residual": residual,
-                                    "accepted": succ & (residual <= 1e-10), "selected": start_ids == selected})
+                                    "kkt_stationarity": kkt_stat, "kkt_passed": kkt_passed,
+                                    "accepted": succ & (residual <= 1e-10) & kkt_passed,
+                                    "selected": start_ids == selected})
     conv = ms.rename(columns={"start_id": "start"}).set_index("start").loc[start_ids].reset_index()
     t["convergence"] = pd.DataFrame({"start": conv["start"].astype(np.int64), "rank": conv["rank"].astype(np.int64),
                                      "objective": conv["fun"], "delta_from_best": conv["delta_from_best"],

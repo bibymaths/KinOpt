@@ -167,7 +167,9 @@ One row per start of the multistart.
 | `objective` | float64 | yes |  |  |
 | `success` | bool | no |  | the solver converged |
 | `residual` | float64 | yes |  | largest \|Σα−1\|, \|Σβ−1\| or bound violation |
-| `accepted` | bool | no |  | success and residual <= 1e-10 |
+| `kkt_stationarity` | float64 | yes |  | relative KKT stationarity residual (SLSQP's multipliers) |
+| `kkt_passed` | bool | no |  | the KKT conditions pass (default tolerances) |
+| `accepted` | bool | no |  | success, residual <= 1e-10 and kkt_passed |
 | `selected` | bool | no |  | the start written to the workbook |
 
 ### `tables/metrics.parquet` (core)

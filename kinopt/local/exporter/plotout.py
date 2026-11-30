@@ -97,7 +97,8 @@ def export_outcomes_to_csv(outcomes, csv_path):
     """Write one CSV row per multistart start, sorted by objective value.
 
     Columns: ``rank``, ``start_id``, ``seed``, ``fun``, ``delta_from_best``, ``success`` (0/1),
-    ``constr_violation``, ``runtime_s`` and ``param_l2_norm``.
+    ``constr_violation``, ``runtime_s``, ``param_l2_norm``, ``max_residual``, ``kkt_stationarity``,
+    ``kkt_passed`` (0/1) and ``accepted`` (0/1: converged, residuals <= 1e-10, KKT passed).
 
     Args:
         outcomes (list): ``StartOutcome`` objects from ``multistart_run_optimization``.
@@ -117,6 +118,10 @@ def export_outcomes_to_csv(outcomes, csv_path):
             "constr_violation": o.constr_violation,
             "runtime_s": o.runtime_s,
             "param_l2_norm": float(np.linalg.norm(o.optimized_params)),
+            "max_residual": getattr(o, "max_residual", float("nan")),
+            "kkt_stationarity": getattr(o, "kkt_stationarity", float("nan")),
+            "kkt_passed": int(bool(getattr(o, "kkt_passed", False))),
+            "accepted": int(bool(getattr(o, "accepted", False))),
         })
 
     fieldnames = list(rows[0].keys())
