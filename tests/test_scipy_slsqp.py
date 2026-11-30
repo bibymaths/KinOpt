@@ -2,6 +2,7 @@
 from functools import partial
 
 import numpy as np
+import pytest
 
 from test_k1_kinase_ordering import INPUT2_ROWS, _build, _full_df, _interact_df
 from kinopt.local.objfn import objective_wrapper
@@ -43,7 +44,8 @@ def test_scipy_slsqp_meets_constraints_and_bounds_exactly():
     assert _max_residual(m, x) <= 1e-10
     assert np.all(x >= lb) and np.all(x <= ub)
     assert result.fun < float(obj(p0))
-    assert result.fun == float(obj(x))
+    # result.fun comes from the jitted objective; jit and eager evaluation may differ in the last bit (XLA).
+    assert result.fun == pytest.approx(float(obj(x)), rel=1e-12, abs=0.0)
     for attr in ("message", "nit", "nfev", "constr_violation"):
         assert hasattr(result, attr)
     assert result.constr_violation <= 1e-20
