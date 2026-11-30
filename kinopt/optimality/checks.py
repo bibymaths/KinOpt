@@ -5,9 +5,9 @@ KinOpt's constraints, within a tolerance: Σα = 1 per (gene, phosphosite), Σβ
 β within its bounds. It also summarizes the residuals (observed minus estimated) and the observed values, logs
 the results (also as LaTeX tables), and saves `constraint_residuals.png` and `observed_range.png` to `OUT_DIR`.
 
-It computes no KKT conditions (stationarity, complementary slackness, multipliers) and no sensitivities; see
-issue #8. The entry point is `post_optimization_results`, called at the end of `kinopt.local`. Until KinOpt 0.10
-this module was `kinopt.optimality.KKT`, which remains as a deprecated alias until 0.11.
+It computes no KKT conditions; those are in `kinopt.optimality.kkt_diagnostics` (issue #8). The entry point is
+`post_optimization_results`, called at the end of `kinopt.local`. Until KinOpt 0.10 this module was
+`kinopt.optimality.KKT`; that deprecated alias was removed in 0.11.0.
 """
 import numpy as np
 import pandas as pd
