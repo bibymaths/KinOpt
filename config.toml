@@ -73,6 +73,9 @@ segment_points = [0, 3, 6, 9, 14]
 # slsqp | trust-constr
 method = "projected-gradient"
 
+# Seed for the starting values (alpha, beta) drawn before the multistart
+start_seed = 20260115
+
 [kinopt.modes.local]
 # Trust the defaults; override if needed
 method = "projected-gradient"

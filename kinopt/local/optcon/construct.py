@@ -40,13 +40,28 @@ def _build_P_initial(full_df, interact_df):
         # Grab the time series data for the gene and phosphorylation site
         # Check in full_df if that (gene, psite) combination exists and get time series
         match = full_df[(full_df['GeneID'] == gene) & (full_df['Psite'] == psite)]
-        if not match.empty:
-            ts = match.iloc[0][time].values.astype(np.float64)
+        if match.empty:
+            raise ValueError(f"input2 site ({gene}, {psite}) has no time series in input1")
+        if (gene, psite) in P_initial:
+            raise ValueError(f"input2 lists site ({gene}, {psite}) more than once")
+        ts = match.iloc[0][time].values.astype(np.float64)
         # Append the time series data to the list
         P_list.append(ts)
         # Store the gene, phosphorylation site, and kinases in the dictionary
         P_initial[(gene, psite)] = {'Kinases': kinases, 'TimeSeries': ts}
     return P_initial, np.array(P_list)
+
+
+def _kinase_order(kinase_lists):
+    """
+    The one kinase ordering used for the K rows, the beta offsets, the alpha kinase indices and the beta labels.
+
+    Args:
+        kinase_lists (iterable): Iterable of kinase lists (one per phosphosite).
+    Returns:
+        list: Sorted unique kinase names.
+    """
+    return sorted({k.strip() for kinases in kinase_lists for k in kinases})
 
 
 def _build_K_data(full_df, interact_df, estimate_missing):
@@ -71,11 +86,8 @@ def _build_K_data(full_df, interact_df, estimate_missing):
     # Initialize the list to hold beta counts
     beta_counts = {}
 
-    synthetic_counter = 1
-    synthetic_rows = []
-
-    # Iterate through the interaction dataframe
-    for kinase in interact_df['Kinase'].explode().unique():
+    # K rows are laid out kinase by kinase in _kinase_order, the order the beta offsets assume
+    for kinase in _kinase_order(interact_df['Kinase']):
         # Extract the gene and phosphorylation site for the current kinase
         kinase_df = full_df[full_df['GeneID'] == kinase]
         # If the kinase is not in the full dataframe, skip it
@@ -94,18 +106,9 @@ def _build_K_data(full_df, interact_df, estimate_missing):
                 beta_counts[idx] = 1
         # If the kinase is not in the full dataframe and we are estimating missing data
         elif estimate_missing:
-            # Create a synthetic label for the kinase
-            synthetic_label = f"P{synthetic_counter}"
-            synthetic_counter += 1
-            # Get protein time series for this kinase where 'Psite' is empty or NaN
-            protein_level_df = full_df[(full_df['GeneID'] == kinase) & (full_df['Psite'].isna())]
-            if not protein_level_df.empty:
-                synthetic_ts = np.array(protein_level_df.iloc[0][time].values, dtype=np.float64)
-            idx = len(K_list)
-            K_list.append(synthetic_ts)
-            K_index.setdefault(kinase, []).append((synthetic_label, synthetic_ts))
-            beta_counts[idx] = 1
-            synthetic_rows.append(idx)
+            # A kinase without any input1 row has no protein series either; the old code reused another
+            # kinase's series (or failed with an unbound variable).
+            raise ValueError(f"Kinase {kinase} has no time series in input1 (no protein or site rows)")
 
     # Finalize K_array
     K_array = np.array(K_list)
@@ -148,9 +151,14 @@ def _precompute_mappings(P_initial, K_index):
     """
 
     # Extract unique kinases and their indices
-    unique_kinases = sorted(list({k for key in P_initial for k in P_initial[key]['Kinases']}))
+    unique_kinases = _kinase_order(P_initial[key]['Kinases'] for key in P_initial)
     # Create a mapping from kinase to index
     kinase_to_idx = {k: i for i, k in enumerate(unique_kinases)}
+    # The beta offsets below assume the K rows follow the same kinase order (defect K1 when they do not)
+    k_rows_order = list(K_index)
+    if k_rows_order != [k for k in unique_kinases if k in K_index]:
+        raise ValueError("Kinase rows of K_index are not laid out in the kinase order used for the beta offsets: "
+                         f"{k_rows_order} vs {unique_kinases}")
     # Number of protein groups
     n_gene = len(P_initial)
     # Initialize arrays for gene-kinase counts and alpha starts
@@ -207,7 +215,8 @@ def _init_parameters(
         total_alpha: int,
         lb: float,
         ub: float,
-        kinase_beta_counts: list[int]
+        kinase_beta_counts: list[int],
+        seed: int | None = None
 ) -> Tuple[NDArray[np.float64], list[tuple[float, float]]]:
     """
     Function to initialize parameters for optimization.
@@ -217,6 +226,7 @@ def _init_parameters(
         lb (float): Lower bound for beta parameters
         ub (float): Upper bound for beta parameters
         kinase_beta_counts (list[int]): List of counts of beta parameters for each kinase
+        seed (int | None): Seed for the starting values (config [kinopt] start_seed)
 
     Returns:
         params_initial (ndarray): Initial parameters for optimization
@@ -225,10 +235,11 @@ def _init_parameters(
     """
     n_beta = int(sum(kinase_beta_counts))
     bounds = [(0.0, 1.0)] * total_alpha + [(lb, ub)] * n_beta
-    alpha_initial: NDArray[np.float64] = np.random.rand(total_alpha)
+    rng = np.random.default_rng(seed)
+    alpha_initial: NDArray[np.float64] = rng.random(total_alpha)
     beta_initial: NDArray[np.float64] = (
-        np.random.rand(n_beta) if (lb == 0 and ub == 1)
-        else np.random.uniform(lb, ub, size=n_beta)
+        rng.random(n_beta) if (lb == 0 and ub == 1)
+        else rng.uniform(lb, ub, size=n_beta)
     )
     params_initial: NDArray[np.float64] = np.concatenate([alpha_initial, beta_initial])
     return params_initial, bounds

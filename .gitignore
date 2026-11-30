@@ -57,3 +57,10 @@ __pycache__/
 # Ignore any dist files - wheels
 /dist/
 .idea/
+
+# Exclusions listed in AGENTS.md (Git / Filesystem Rules)
+.pixi/
+.pytest_cache/
+build/
+*.egg-info/
+results_*/

@@ -1,4 +1,5 @@
 import os, re, shutil
+from pathlib import Path
 import pandas as pd
 import numpy as np
 from sklearn.preprocessing import MinMaxScaler
@@ -21,6 +22,19 @@ def format_duration(seconds):
         return f"{seconds / 60:.2f} min"
     else:
         return f"{seconds / 3600:.2f} hr"
+
+
+def copy_workbook_to_ode_data_dir(out_file, ode_data_dir, requested):
+    """
+    Copy the results workbook into ode_data_dir only when requested (it may overwrite an existing workbook there).
+
+    :return: Path of the copy, or None when not requested
+    """
+    if not requested:
+        return None
+    dest = Path(ode_data_dir) / Path(out_file).name
+    shutil.copy(out_file, dest)
+    return dest
 
 
 def load_and_scale_data(estimate_missing, scaling_method, split_point, seg_points):

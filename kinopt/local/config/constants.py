@@ -23,6 +23,11 @@ INPUT2 = DATA_DIR / _CFG.get("input2", "input2.csv")
 
 OUT_FILE = OUT_DIR / _CFG.get("out_file", "kinopt_results.xlsx")
 
+START_SEED = int(_CFG.get("start_seed", 20260115))
+# Multistart settings; optional config keys, defaults are the previous hard-coded values
+N_STARTS = int(_CFG.get("n_starts", 10))
+JITTER_SCALE = float(_CFG.get("jitter_scale", 0.20))
+
 TIME_POINTS = np.asarray(
     _CFG.get(
         "time_points",
@@ -84,9 +89,15 @@ def parse_args():
     parser.add_argument(
         "--method",
         type=str,
-        choices=["slsqp", "trust-constr"],
+        choices=["slsqp", "trust-constr", "scipy-slsqp"],
         default=str(_CFG.get("method", "slsqp")),
         help="Optimization method.",
+    )
+
+    parser.add_argument(
+        "--copy_to_ode_data_dir",
+        action="store_true",
+        help="Also copy the results workbook into paths.ode_data_dir (may overwrite the workbook there).",
     )
 
     args = parser.parse_args()
@@ -103,4 +114,5 @@ def parse_args():
         args.split_point,
         seg_points,
         args.method,
+        args.copy_to_ode_data_dir,
     )
