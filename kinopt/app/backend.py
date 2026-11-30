@@ -66,13 +66,14 @@ def _run_worker(config: dict, events) -> None:
         from kinopt import api
         cfg = api.RunConfig(**config)
         result = api.run(cfg, progress=lambda done, total, o: events.put(
-            ("progress", int(done), int(total), int(o.start_id), float(o.fun))))
+            ("progress", int(done), int(total), int(o.start_id), float(o.fun))), quiet=True)  # log: in the GUI
         events.put(("done", float(result.best_objective), int(result.selected_start),
                     None if result.bundle is None else str(result.bundle)))
     except BaseException:  # report every failure to the GUI
         events.put(("failed", traceback.format_exc()))
     finally:
-        # joblib keeps idle workers for 300 s and the process would wait for them: stop them, flush the events, exit.
+        # joblib keeps idle workers for 300 s and the process would wait for them at exit: stop them now, flush
+        # the events, and exit normally (so joblib also removes its temporary memory-mapping folders).
         try:
             from joblib.externals.loky import get_reusable_executor
             get_reusable_executor().shutdown(wait=True, kill_workers=True)
@@ -80,7 +81,6 @@ def _run_worker(config: dict, events) -> None:
             pass
         events.close()
         events.join_thread()
-        os._exit(0)
 
 
 @dataclasses.dataclass

@@ -112,7 +112,7 @@ def _wait(session, run_id, timeout=300):
     raise TimeoutError(session.status(run_id))
 
 
-def test_gui_backend_and_cli_give_identical_results(tmp_path):
+def test_gui_backend_and_cli_give_identical_results(tmp_path, capfd):
     from kinopt.cli import main
     proj = write_project(tmp_path / "cli")
     assert main(["run", "--config", str(proj / "config.toml"), "--no-plots", "--no-fit-analysis",
@@ -124,9 +124,12 @@ def test_gui_backend_and_cli_give_identical_results(tmp_path):
     session.save_upload("input2", "input2.csv", INPUT2.encode())
     assert session.validate("inputs/input1.csv", "inputs/input2.csv")["ok"]
     settings = {"n_starts": 2, "plots": False, "fit_analysis": False, "report": False}
+    capfd.readouterr()
     run_id = session.start_run(settings)
     st = _wait(session, run_id)
     assert st["state"] == "done", st
+    out, err = capfd.readouterr()  # the run's process shares the terminal of kinopt-app
+    assert "\\begin{table}" not in out + err and " - INFO - " not in out + err
     gui = pd.read_excel(session.run_dir(run_id) / "kinopt_results.xlsx", sheet_name=None)
     for sheet, col in (("Alpha Values", "Alpha"), ("Beta Values", "Beta")):
         np.testing.assert_array_equal(gui[sheet][col].to_numpy(), cli[sheet][col].to_numpy())
