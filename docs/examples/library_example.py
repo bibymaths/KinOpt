@@ -6,7 +6,7 @@ from kinopt.examples import write_example
 config_file = write_example("my-project")
 
 # 2. Configure: config.toml plus overrides (or build api.RunConfig(input1=..., input2=..., results_dir=...))
-config = api.load_config(config_file, n_starts=4, prediction_transform="clip", plots=False)
+config = api.load_config(config_file, n_starts=4, plots=False)
 
 # 3. Check the inputs
 report = api.validate_inputs(config.input1, config.input2)

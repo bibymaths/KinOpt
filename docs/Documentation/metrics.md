@@ -6,7 +6,8 @@ KinOpt uses an optimization loss and post-fit diagnostics to evaluate kinase-pho
 
 ## Optimization losses (`loss_type`)
 
-With residuals $d_{it} = P_{it} - \hat P_{it}$ (observed minus clipped prediction) over $n$ sites and the time
+With residuals $d_{it} = P_{it} - \hat P_{it}$ (observed minus the fitted prediction, after the prediction
+transform) over $n$ sites and the time
 points $t$ (`kinopt/local/objfn/minfn.py`):
 
 | `loss_type` | Objective |
@@ -24,7 +25,7 @@ An unknown `loss_type` is rejected on the command line; in code it falls back to
 ## Summary sheet
 
 The `Summary` sheet of `kinopt_results.xlsx` reports the solver status, iterations and function evaluations, the
-objective value, and MSE, RMSE, MAE, MAPE and R² of the clipped prediction against the observed series (unweighted,
+objective value, and MSE, RMSE, MAE, MAPE and R² of the fitted prediction against the observed series (unweighted,
 over all sites and time points). The row `Objective (<loss_type>)` (e.g. "Objective (weighted)") holds the
 objective value of the configured loss; the row "SSE" holds the unweighted sum of squared residuals over all sites
 and time points (until 0.10.0 the "SSE" row held the objective value,

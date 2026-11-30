@@ -34,7 +34,7 @@ repository's) and applies the options given on the command line:
 | `--start-seed` | `start_seed` | integer |
 | `--loss-type` | `loss_type` | `base`, `weighted`, `softl1`, `cauchy`, `arctan` |
 | `--lower-bound`, `--upper-bound` | bounds of β | numbers |
-| `--prediction-transform` | `prediction_transform` | `clip` (default), `none`, `softplus` |
+| `--prediction-transform` | `prediction_transform` | `none` (default), `clip`, `softplus` |
 | `--n-jobs` | parallel workers | integer (-1: all cores) |
 | `--no-plots`, `--no-fit-analysis`, `--no-report`, `--no-bundle` | skip the plots, the fit analysis, the HTML report and folders, the run bundle | |
 
@@ -58,6 +58,7 @@ from that config.toml. It runs `kinopt.api.run` like `kinopt run`; see the
 | `--workdir DIR` | `./kinopt-app` | Working folder: uploads go to `inputs/`, runs to `runs/<run id>/`; nothing is written elsewhere |
 | `--port N` | a free port | Port on 127.0.0.1 |
 | `--max-upload-mb MB` | 50 | Largest accepted upload |
+| `--config PATH` | the config.toml found as for `kinopt run` | Settings that pre-fill the configuration step (not its paths); without a config.toml, enter the time points |
 | `--no-browser` | | Only print the URL |
 
 See [The KinOpt app](app.md).

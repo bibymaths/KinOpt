@@ -30,6 +30,8 @@ Ctrl+C (a running fit is cancelled).
 - **Local only.** The app listens on 127.0.0.1 on a free port. The link carries a random token for this session; every
   request without it is refused, so other users of the same machine cannot use your app. Do not share the link.
 - Uploads: only `.csv`, at most 50 MB each (`--max-upload-mb`).
+- **Settings** start from a config.toml (`--config`; by default the one found as for `kinopt run`). Without one,
+  enter the time points of input1's columns under **Advanced options**: KinOpt has no default time grid.
 
 ## 1. Inputs
 
@@ -65,12 +67,13 @@ converged, and how many constraint checks and KKT conditions passed. The tables:
 |---|---|---|
 | Objective and metrics | the workbook's Summary sheet | `metrics` |
 | Convergence | per start: rank, objective, distance from the best, success, constraint violation, runtime | `convergence` |
-| Starts | per start: seed, objective, residual, accepted, selected | `multistart` |
+| Starts | per start: seed, objective, residual, KKT stationarity and verdict, accepted, selected | `multistart` |
 | Constraint checks | \|Σα − 1\| per site, \|Σβ − 1\| per kinase, bound violations | `constraint_checks` |
 | α (kinase weights) | one row per kinase–site edge | `edge_weights` |
 | β (component weights) | one row per kinase component | `regulator_weights` |
 | KKT | stationarity, primal and dual feasibility, complementary slackness | `kkt_conditions` |
 | KKT multipliers | equality and active-bound multipliers | `kkt_multipliers` |
+| Negative predictions | per site: smallest prediction, time points below zero, flag | `prediction_check` |
 
 **Download** saves the run bundle (`<run id>.kinopt.zip`): every table in Parquet, the workbook, the inputs, the
 resolved configuration and the log; see [Run bundle](bundle.md). The app draws no figures; kinopt-vis reads the
