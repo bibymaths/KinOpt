@@ -21,7 +21,8 @@ def test_v0_11_0_notes_list_breaking_changes_and_new_features():
     sections = dict(re.findall(r"^## (.+?)\n(.*?)(?=^## |\Z)", text, re.M | re.S))
     breaking, new = sections.get("Breaking changes", ""), sections.get("New", "")
     for needle in ("scripts/", "app/", "kinopt-app", "plotting", "kinopt.optimality.KKT", "Objective (weighted)",
-                   "SSE"):
+                   "SSE", 'prediction_transform` is now `"none"`', "0.153191", "accepted", "1e-5", "time_points",
+                   "0.151295", "R² 0.712", "36/36", "64 of 64"):
         assert needle in breaking, needle
     for needle in ("kinopt-app", "run bundle", "Use cases", "prediction_transform", "KKT", "SLSQP", "kinopt bundle"):
         assert needle in new, needle
