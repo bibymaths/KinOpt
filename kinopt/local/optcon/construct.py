@@ -215,7 +215,8 @@ def _init_parameters(
         total_alpha: int,
         lb: float,
         ub: float,
-        kinase_beta_counts: list[int]
+        kinase_beta_counts: list[int],
+        seed: int | None = None
 ) -> Tuple[NDArray[np.float64], list[tuple[float, float]]]:
     """
     Function to initialize parameters for optimization.
@@ -225,6 +226,7 @@ def _init_parameters(
         lb (float): Lower bound for beta parameters
         ub (float): Upper bound for beta parameters
         kinase_beta_counts (list[int]): List of counts of beta parameters for each kinase
+        seed (int | None): Seed for the starting values (config [kinopt] start_seed)
 
     Returns:
         params_initial (ndarray): Initial parameters for optimization
@@ -233,10 +235,11 @@ def _init_parameters(
     """
     n_beta = int(sum(kinase_beta_counts))
     bounds = [(0.0, 1.0)] * total_alpha + [(lb, ub)] * n_beta
-    alpha_initial: NDArray[np.float64] = np.random.rand(total_alpha)
+    rng = np.random.default_rng(seed)
+    alpha_initial: NDArray[np.float64] = rng.random(total_alpha)
     beta_initial: NDArray[np.float64] = (
-        np.random.rand(n_beta) if (lb == 0 and ub == 1)
-        else np.random.uniform(lb, ub, size=n_beta)
+        rng.random(n_beta) if (lb == 0 and ub == 1)
+        else rng.uniform(lb, ub, size=n_beta)
     )
     params_initial: NDArray[np.float64] = np.concatenate([alpha_initial, beta_initial])
     return params_initial, bounds

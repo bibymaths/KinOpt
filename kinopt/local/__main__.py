@@ -1,6 +1,6 @@
 from functools import partial
 
-from kinopt.local.config.constants import parse_args, OUT_DIR, OUT_FILE, ODE_DATA_DIR
+from kinopt.local.config.constants import parse_args, OUT_DIR, OUT_FILE, ODE_DATA_DIR, START_SEED
 from kinopt.local.config.helpers import location
 from kinopt.local.exporter.plotout import export_outcomes_to_csv, plot_multistart_summary_runtime_overlay
 from kinopt.local.exporter.sheetutils import output_results, export_params_npz
@@ -52,7 +52,8 @@ def main():
      kinase_beta_counts, kinase_beta_starts) = precompute_mappings(P_initial, K_index)
 
     # Initialize parameters initial values.
-    params_initial, bounds = init_parameters(total_alpha, lb, ub, kinase_beta_counts)
+    params_initial, bounds = init_parameters(total_alpha, lb, ub, kinase_beta_counts, seed=START_SEED)
+    logger.info(f"Starting values seeded with start_seed={START_SEED}")
 
     # Compute time weights.
     t_max, P_init_dense, time_weights = compute_time_weights(P_array, loss_type)

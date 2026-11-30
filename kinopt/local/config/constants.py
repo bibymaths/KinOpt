@@ -23,6 +23,8 @@ INPUT2 = DATA_DIR / _CFG.get("input2", "input2.csv")
 
 OUT_FILE = OUT_DIR / _CFG.get("out_file", "kinopt_results.xlsx")
 
+START_SEED = int(_CFG.get("start_seed", 20260115))
+
 TIME_POINTS = np.asarray(
     _CFG.get(
         "time_points",
