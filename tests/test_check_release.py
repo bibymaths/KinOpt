@@ -44,3 +44,8 @@ def test_missing_or_unfinished_notes_and_changelog_are_reported(tmp_path):
 def test_bad_tag_is_reported(tmp_path):
     assert any("vX.Y.Z" in p for p in check_release.check(_repo(tmp_path), "1.2.0"))
 
+
+
+def test_repository_is_consistent_with_its_own_version():
+    version = check_release.read_versions(ROOT)["pixi.toml"]
+    assert check_release.check(ROOT, f"v{version}") == []

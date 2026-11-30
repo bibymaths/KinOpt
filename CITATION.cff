@@ -10,7 +10,7 @@ authors:
 repository-code: "https://github.com/bibymaths/KinOpt"
 url: "https://bibymaths.github.io/KinOpt"
 license: BSD-3-Clause
-version: "0.9.0"
+version: "0.10.0"
 keywords:
   - phosphorylation
   - kinetics
@@ -20,12 +20,11 @@ keywords:
   - Python
 type: software
 abstract: >
-  KinOpt is a modular framework designed for the analysis and optimization
-  of gene–phosphorylation time-series data. It integrates several specialized
-  submodules that cater to different optimization strategies and post-processing
-  analyses. Whether you need a global evolutionary approach, a local constrained
-  optimization, or a Julia-based Powell optimization routine, it offers the
-  tools to process your experimental data and generate in-depth reports on model
-  performance.
-
-
+  KinOpt estimates the cumulative effect of kinases on the phosphorylation of
+  their substrate sites from phosphoproteomics time series, including the effect
+  of a kinase's own phosphorylation on its activity. For every site it fits how
+  much each of its kinases contributes (alpha, summing to one per site), and for
+  every kinase how its protein and site series combine into its activity (beta,
+  summing to one per kinase), by constrained optimization (SciPy SLSQP with hard
+  constraints, seeded multistart). It writes the fitted parameters, the
+  estimated and residual series, and diagnostic reports.
