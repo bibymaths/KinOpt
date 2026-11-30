@@ -24,6 +24,9 @@ INPUT2 = DATA_DIR / _CFG.get("input2", "input2.csv")
 OUT_FILE = OUT_DIR / _CFG.get("out_file", "kinopt_results.xlsx")
 
 START_SEED = int(_CFG.get("start_seed", 20260115))
+# Multistart settings; optional config keys, defaults are the previous hard-coded values
+N_STARTS = int(_CFG.get("n_starts", 10))
+JITTER_SCALE = float(_CFG.get("jitter_scale", 0.20))
 
 TIME_POINTS = np.asarray(
     _CFG.get(

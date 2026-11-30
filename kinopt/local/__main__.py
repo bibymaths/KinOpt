@@ -1,6 +1,7 @@
 from functools import partial
 
-from kinopt.local.config.constants import parse_args, OUT_DIR, OUT_FILE, ODE_DATA_DIR, START_SEED
+from kinopt.local.config.constants import (parse_args, OUT_DIR, OUT_FILE, ODE_DATA_DIR, START_SEED, N_STARTS,
+                                            JITTER_SCALE)
 from kinopt.local.config.helpers import location
 from kinopt.local.exporter.plotout import export_outcomes_to_csv, plot_multistart_summary_runtime_overlay
 from kinopt.local.exporter.sheetutils import output_results, export_params_npz
@@ -95,11 +96,11 @@ def main():
         opt_method=opt_method,
         bounds=bounds,
         constraints=constraints,
-        n_starts=10,  # adjust; 16–64 typical
+        n_starts=N_STARTS,  # config [kinopt] n_starts (default 10)
         n_jobs=-1,  # all cores
         base_seed=20260115,  # reproducible
         init_strategy="hybrid",
-        jitter_scale=0.20,  # conservative perturbation
+        jitter_scale=JITTER_SCALE,  # config [kinopt] jitter_scale (default 0.20)
         prefer_feasible=True,
         logger=logger
     )
