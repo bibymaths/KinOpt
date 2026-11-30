@@ -2,7 +2,7 @@
 //
 // Needs Node with Playwright and its Chromium, and ffmpeg. Usage, from the repository root:
 //   pixi run kinopt example /tmp/kinopt-video-example
-//   pixi run kinopt-app --workdir /tmp/kinopt-video-app --no-browser      # prints the URL with the token
+//   pixi run kinopt-app --workdir /tmp/kinopt-video-app --config /tmp/kinopt-video-example/config.toml --no-browser
 //   PLAYWRIGHT=/path/to/node_modules/playwright LANG=en_US.UTF-8 \
 //     node tools/record_app_video.cjs "<URL>" /tmp/kinopt-video-example /tmp/kinopt-video
 //   ffmpeg -i /tmp/kinopt-video/*.webm -c:v libvpx-vp9 -crf 40 -b:v 0 -an docs/assets/video/kinopt-app.webm
@@ -49,12 +49,12 @@ const W = 1280, H = 720;
   await page.waitForSelector('#checks table');
   await caption('Step 2 · Validation: coverage of the network and the checks of `kinopt validate`', 4500);
   await page.click('#to-configuration');
-  await caption('Step 3 · Configuration: defaults from config.toml; the main settings first', 3500);
+  await caption('Step 3 · Configuration: the settings of config.toml; the main ones first', 3500);
   await page.fill('#basic input[name=n_starts]', '4');
   await page.dispatchEvent('#basic input[name=n_starts]', 'change');
   await caption('Here: 4 multistart starts for a quick example run (the default is 64)', 3500);
   await page.click('details.advanced summary');
-  await caption('Advanced options are folded away: seeds, jitter, scaling, time points, workers, outputs', 4000);
+  await caption('Advanced options are folded away: seeds, jitter, scaling, time points (from config.toml), workers', 4000);
   await page.click('details.advanced summary');
   await page.click('#start');
   await caption('Step 4 · Run: progress per start, best objective so far and the live log; it can be cancelled', 3000);
@@ -70,6 +70,13 @@ const W = 1280, H = 720;
     await page.click(`#tabs button:nth-child(${i})`);
     await caption(text, 3000);
   }
+  // Negative predictions: the caption states what this run shows (the count of flagged sites in the table).
+  await page.click('#tabs button:nth-child(9)');
+  const flagged = await page.evaluate(() => [...document.querySelectorAll('#table tbody tr')]
+    .filter((tr) => tr.lastElementChild && tr.lastElementChild.textContent.trim() === 'yes').length);
+  await caption(flagged === 0
+    ? 'Negative predictions: checked per site; none in this run'
+    : `Negative predictions: checked per site; ${flagged} site(s) flagged in this run`, 3500);
   await page.hover('#download');
   await caption('Download the run bundle (.kinopt.zip): every table, the workbook, inputs, configuration and log', 4500);
   await caption('The example data are random numbers: the fit itself means nothing here', 3000);

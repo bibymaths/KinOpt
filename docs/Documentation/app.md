@@ -6,7 +6,7 @@ in the app gives the same results as `kinopt run` with the same settings.
 
 ## Video tutorial
 
-A complete run on the synthetic example (`kinopt example`), from the inputs to the bundle download (1 min 38 s, no
+A complete run on the synthetic example (`kinopt example`), from the inputs to the bundle download (1 min 54 s, no
 sound; the captions are part of the recording). The example's values are random numbers, so the fit itself means
 nothing.
 
