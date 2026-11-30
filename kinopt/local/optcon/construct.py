@@ -40,8 +40,11 @@ def _build_P_initial(full_df, interact_df):
         # Grab the time series data for the gene and phosphorylation site
         # Check in full_df if that (gene, psite) combination exists and get time series
         match = full_df[(full_df['GeneID'] == gene) & (full_df['Psite'] == psite)]
-        if not match.empty:
-            ts = match.iloc[0][time].values.astype(np.float64)
+        if match.empty:
+            raise ValueError(f"input2 site ({gene}, {psite}) has no time series in input1")
+        if (gene, psite) in P_initial:
+            raise ValueError(f"input2 lists site ({gene}, {psite}) more than once")
+        ts = match.iloc[0][time].values.astype(np.float64)
         # Append the time series data to the list
         P_list.append(ts)
         # Store the gene, phosphorylation site, and kinases in the dictionary
@@ -83,9 +86,6 @@ def _build_K_data(full_df, interact_df, estimate_missing):
     # Initialize the list to hold beta counts
     beta_counts = {}
 
-    synthetic_counter = 1
-    synthetic_rows = []
-
     # K rows are laid out kinase by kinase in _kinase_order, the order the beta offsets assume
     for kinase in _kinase_order(interact_df['Kinase']):
         # Extract the gene and phosphorylation site for the current kinase
@@ -106,18 +106,9 @@ def _build_K_data(full_df, interact_df, estimate_missing):
                 beta_counts[idx] = 1
         # If the kinase is not in the full dataframe and we are estimating missing data
         elif estimate_missing:
-            # Create a synthetic label for the kinase
-            synthetic_label = f"P{synthetic_counter}"
-            synthetic_counter += 1
-            # Get protein time series for this kinase where 'Psite' is empty or NaN
-            protein_level_df = full_df[(full_df['GeneID'] == kinase) & (full_df['Psite'].isna())]
-            if not protein_level_df.empty:
-                synthetic_ts = np.array(protein_level_df.iloc[0][time].values, dtype=np.float64)
-            idx = len(K_list)
-            K_list.append(synthetic_ts)
-            K_index.setdefault(kinase, []).append((synthetic_label, synthetic_ts))
-            beta_counts[idx] = 1
-            synthetic_rows.append(idx)
+            # A kinase without any input1 row has no protein series either; the old code reused another
+            # kinase's series (or failed with an unbound variable).
+            raise ValueError(f"Kinase {kinase} has no time series in input1 (no protein or site rows)")
 
     # Finalize K_array
     K_array = np.array(K_list)
