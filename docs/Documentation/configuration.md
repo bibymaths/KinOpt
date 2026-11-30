@@ -80,7 +80,7 @@ The defaults come from `config.toml`.
 | `--loss_type` | Loss function |
 | `--estimate_missing_kinases yes/no` | See `estimate_missing_kinases` |
 | `--scaling_method`, `--split_point`, `--segment_points` | Scaling of the time series |
-| `--method` | `scipy-slsqp`, `slsqp` or `trust-constr` on the command line; every method in the table above can be set in `config.toml` |
+| `--method` | Any method in the table above (aliases: `l-bfgs-b`, `lbfgs-b`, `projected_gradient`, `nonnegative`, `lbfgs-unconstrained`). The same names are accepted in `config.toml`; any other name stops with an error |
 | `--copy_to_ode_data_dir` | Also copy the workbook into `paths.ode_data_dir` (it may overwrite the workbook there). Off by default |
 
 ---

@@ -25,19 +25,21 @@ logger = LazyLogger()
 def main():
     """Run the local kinase-weight fit end to end.
 
-    Checks the kinases of input2 against input1, loads and scales the data, builds the problem
+    Parses the command line, creates the output folders, checks the kinases of input2 against input1, loads
+    and scales the data, builds the problem
     (site and kinase matrices, parameter mappings, starting values, bounds, time weights, constraints),
     runs the multistart optimization, and writes the multistart summary, parameter archive, results
     workbook, plots, KKT and fit analyses, and the HTML report to ``OUT_DIR``.
     """
+    # Arguments first: --help (or an invalid option) exits before any input is read or folder created.
+    (lb, ub, loss_type, estimate_missing, scaling_method, split_point, seg_points, opt_method,
+     copy_to_ode_data_dir) = parse_args()
+
     ensure_output_dirs()
     logger.info('[Local Optimization] Started - Kinase Phosphorylation Time Series')
 
     # Log which input2 kinases have rows in input1.
     check_kinases()
-
-    (lb, ub, loss_type, estimate_missing, scaling_method, split_point, seg_points, opt_method,
-     copy_to_ode_data_dir) = parse_args()
 
     full_df, interact_df, _ = load_and_scale_data(estimate_missing, scaling_method, split_point, seg_points)
 

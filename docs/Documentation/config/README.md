@@ -17,9 +17,12 @@ config/
 
 ## `config.cli`
 
-`config.cli` is a Typer wrapper (`kinopt`, `clean`, `all` commands) around the module entry points. Use
-`python -m kinopt.local` (or `pixi run kinopt-local`) directly: the wrapper still offers an `evol` mode, whose module
-was removed, and, when a config file is given, passes a `--conf` option that `kinopt.local` does not accept.
+`config.cli` is a Typer wrapper with two commands, run as `python -m config.cli <command>`:
+
+- `kinopt`: runs `python -m kinopt.local` and passes every further option through, e.g.
+  `python -m config.cli kinopt --method scipy-slsqp`.
+- `clean`: deletes caches and build artifacts (`__pycache__`, `build`, `dist`, `*.egg-info`, …) in the
+  repository, without entering `.git`, `.pixi` or virtual environments.
 
 ---
 

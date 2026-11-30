@@ -1,15 +1,12 @@
-"""Command-line entry point for KinOpt.
+"""Command-line shortcuts for KinOpt (Typer).
 
-A Typer wrapper that runs KinOpt stages as `python -m <module>` from the repository root, using the current
-Python interpreter.
+Run as ``python -m config.cli <command>`` from the repository root:
 
-Known limitations of the current commands:
-
-- `kinopt` offers the modes `local | evol`, but only `kinopt.local` exists; `--mode evol` fails because
-  there is no `kinopt.evol` module.
-- When `--conf` is given, `kinopt` passes `--conf <path>` to the module, but `kinopt.local` does not accept a
-  `--conf` argument, so the call fails. Without `--conf`, `kinopt.local` reads `config.toml` itself.
-- `all` calls `prep()`, which is not defined in this module, so it raises `NameError` before optimization starts.
+- ``kinopt``: run the local optimization, ``python -m kinopt.local``, passing every further option through
+  (for example ``--method scipy-slsqp`` or ``--copy_to_ode_data_dir``; see ``python -m kinopt.local --help``).
+  ``kinopt.local`` reads ``config.toml`` itself.
+- ``clean``: delete caches and build artifacts in the repository, leaving ``.git``, ``.pixi`` and virtual
+  environments untouched.
 """
 import shutil
 from pathlib import Path
@@ -20,6 +17,9 @@ import typer
 ROOT = Path(__file__).resolve().parent.parent
 # Interpreter of the active environment, so subprocesses use the same packages.
 PY = sys.executable
+# Folders that `clean` never enters: version control and installed environments.
+PROTECTED_DIRS = {".git", ".pixi", ".venv", "venv", "env", "node_modules"}
+
 
 def _run(cmd: list[str]) -> None:
     """Print a command and run it as `python -m <cmd>` from the repository root.
@@ -34,95 +34,60 @@ def _run(cmd: list[str]) -> None:
     sp.check_call([PY, "-m", *cmd], cwd=ROOT)
 
 
-def _python_module(module: str, cfg: Path | None) -> list[str]:
-    """Build the argument list `[module, "--conf", cfg]` for `_run`.
-
-    Args:
-        module: Python module to run.
-        cfg: Path to the configuration file. If None, `--conf` is left out.
-
-    Returns:
-        The module name, followed by `--conf <cfg>` when a path is given.
-    """
-    cmd = [module]
-    if cfg is not None:
-        cmd += ["--conf", str(cfg)]
-    return cmd
-
-
 app = typer.Typer(help="CLI shortcuts for the KinOpt workflow")
 
-@app.command()
-def kinopt(
-        mode: str = typer.Option("local", help="local | evol"),
-        conf: Path | None = typer.Option(
-            None, "--conf", file_okay=True, dir_okay=False, writable=False,
-            help="Path to TOML/YAML config. Uses defaults if omitted."
-        ),
-):
-    """Run kinase-phosphorylation optimization as `python -m kinopt.<mode>`.
 
-    Only `local` works at present; see the module docstring for the limits of `mode` and `conf`.
+@app.command(context_settings={"allow_extra_args": True, "ignore_unknown_options": True})
+def kinopt(ctx: typer.Context):
+    """Run the local kinase-weight fit (`python -m kinopt.local`), passing all further options through.
 
     Args:
-        mode: Optimization module to run: `local` (`kinopt.local`) or `evol` (module not present).
-        conf: Configuration file passed on as `--conf`. If None, the module reads `config.toml`.
+        ctx: Typer context; its extra arguments are passed to `kinopt.local` unchanged.
     """
-    module = f"kinopt.{mode}"
-    _run(_python_module(module, conf))
+    _run(["kinopt.local", *ctx.args])
+
+
+def _cleanable(root: Path, patterns: list[str]):
+    """Yield the paths under `root` that match `patterns`, without entering protected folders.
+
+    Args:
+        root: Folder to search.
+        patterns: Glob patterns matched against file and folder names.
+
+    Yields:
+        Path: Each matching file or folder (a matching folder is not searched further).
+    """
+    for entry in root.iterdir():
+        if entry.is_dir() and entry.name in PROTECTED_DIRS:
+            continue
+        if any(entry.match(p) for p in patterns):
+            yield entry
+        elif entry.is_dir() and not entry.is_symlink():
+            yield from _cleanable(entry, patterns)
+
 
 @app.command()
 def clean():
-    """Delete caches and build artifacts under the repository root.
+    """Delete caches and build artifacts in the repository.
 
-    Removes, recursively, `__pycache__`, `*.pyc`, `*.pyo`, `*.nbc` (Numba cache), `.pytest_cache`,
-    `.mypy_cache`, `build`, `dist` and `*.egg-info`, then prints how many entries were deleted. Errors on
-    single paths are printed and skipped.
+    Removes `__pycache__`, `*.pyc`, `*.pyo`, `*.nbc` (Numba cache), `.pytest_cache`, `.mypy_cache`, `build`,
+    `dist` and `*.egg-info`, but never enters `.git`, `.pixi`, `.venv`, `venv`, `env` or `node_modules`.
+    Prints how many entries were deleted; errors on single paths are printed and skipped.
     """
-    patterns = [
-        "__pycache__",
-        "*.pyc",
-        "*.pyo",
-        "*.nbc",  # Numba cache
-        ".pytest_cache",
-        ".mypy_cache",
-        "build",  # setuptools build dir
-        "dist",  # setuptools dist dir
-        "*.egg-info"
-    ]
-
+    patterns = ["__pycache__", "*.pyc", "*.pyo", "*.nbc", ".pytest_cache", ".mypy_cache", "build", "dist",
+                "*.egg-info"]
     count = 0
-    for pattern in patterns:
-        for path in ROOT.rglob(pattern):
-            try:
-                if path.is_dir():
-                    shutil.rmtree(path)
-                else:
-                    path.unlink()
-                count += 1
-                # typer.echo(f"Deleted: {path}") # Uncomment for verbose output
-            except Exception as e:
-                typer.echo(f"Error deleting {path}: {e}")
-
+    for path in list(_cleanable(ROOT, patterns)):
+        try:
+            if path.is_dir():
+                shutil.rmtree(path)
+            else:
+                path.unlink()
+            count += 1
+        except Exception as e:
+            typer.echo(f"Error deleting {path}: {e}")
     typer.echo(f"Cleaned up {count} cached files and directories.")
 
-@app.command()
-def all(
-        # propagate the same options to keep behaviour predictable
-        kin_mode: str = typer.Option("local", help="kinopt mode: local | evol"),
-        kin_conf: Path | None = typer.Option(None, help="kinopt config file"),
-):
-    """Run preprocessing, then kinase optimization.
-
-    Calls `prep()` and then the `kinopt` command. `prep` is not defined in this module, so this command
-    currently raises `NameError`.
-
-    Args:
-        kin_mode: Mode passed to `kinopt`: `local` or `evol`.
-        kin_conf: Configuration file passed to `kinopt`. If None, defaults from `config.toml` are used.
-    """
-    prep()
-    kinopt.callback(mode=kin_mode, conf=kin_conf)
 
 if __name__ == "__main__":
     app()

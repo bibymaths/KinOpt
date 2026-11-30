@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np
 
 from config_loader import load
+from kinopt.local.opt.methods import METHOD_ALIASES, METHODS
 
 _CFG = load("local", "kinopt")
 _PATHS = _CFG.get("_paths", {}) or {}
@@ -64,7 +65,8 @@ def parse_args():
         scaling and ``None`` otherwise; ``copy_to_ode_data_dir`` is a bool.
     """
     parser = argparse.ArgumentParser(
-        description="PhosKinTime - SLSQP/TRUST-CONSTR Kinase Phosphorylation Optimization Problem prior to ODE Modelling."
+        description="KinOpt: fit the kinase weights (alpha) and kinase-site weights (beta) to phosphosite time series. "
+                    "Defaults come from config.toml."
     )
 
     parser.add_argument("--lower_bound", type=float, default=float(_CFG.get("lower_bound", -4.0)))
@@ -110,9 +112,10 @@ def parse_args():
     parser.add_argument(
         "--method",
         type=str,
-        choices=["slsqp", "trust-constr", "scipy-slsqp"],
-        default=str(_CFG.get("method", "slsqp")),
-        help="Optimization method.",
+        choices=list(METHODS) + list(METHOD_ALIASES),
+        default=str(_CFG.get("method", "scipy-slsqp")),
+        help="Optimization method: scipy-slsqp keeps the constraints exactly; the others are approximate "
+             "(penalty).",
     )
 
     parser.add_argument(
@@ -122,6 +125,9 @@ def parse_args():
     )
 
     args = parser.parse_args()
+    # argparse does not check defaults against `choices`, so check the value from config.toml here.
+    if args.method not in METHODS and args.method not in METHOD_ALIASES:
+        parser.error(f"method {args.method!r} (config.toml) is not supported; choose from {', '.join(METHODS)}")
 
     estimate_missing = args.estimate_missing_kinases == "yes"
     seg_points = list(map(int, args.segment_points.split(","))) if args.scaling_method == "segmented" else None
