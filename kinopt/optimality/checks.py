@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 from pathlib import Path
-from kinopt.local.config.constants import OUT_FILE, OUT_DIR
+from kinopt.local.config import constants
 from kinopt.local.config.logconf import LazyLogger
 
 logger = LazyLogger()
@@ -155,7 +155,7 @@ def process_excel_results(file_path=None, beta_bounds=None, tol=CONSTRAINT_TOL, 
               'Observed Min'.
             - 'sites_with_high_observed_values' (list[tuple]): (gene, phosphosite) pairs, each once.
     """
-    file_path = OUT_FILE if file_path is None else file_path
+    file_path = constants.OUT_FILE if file_path is None else file_path
     alpha_values = pd.read_excel(file_path, sheet_name='Alpha Values')
     beta_values = pd.read_excel(file_path, sheet_name='Beta Values')
     estimated_values = pd.read_excel(file_path, sheet_name='Estimated')
@@ -239,7 +239,7 @@ def post_optimization_results(file_path=None, out_dir=None, beta_bounds=None):
     Returns:
         dict: The dictionary returned by `process_excel_results`.
     """
-    out_dir = OUT_DIR if out_dir is None else out_dir
+    out_dir = constants.OUT_DIR if out_dir is None else out_dir
     results = process_excel_results(file_path, beta_bounds=beta_bounds)
     plot_constraint_residuals(results, out_dir)
     plot_observed_range(results["observed_by_site"], out_dir)

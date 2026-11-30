@@ -1,56 +1,65 @@
 """Paths, defaults and command-line arguments for kinopt.local.
 
-Values are read once at import from the ``[kinopt]`` table of config.toml merged with
-``[kinopt.modes.local]`` (via ``config_loader.load``).
-Importing the module reads config.toml and creates nothing; `ensure_output_dirs()` creates the results and log
-folders when a run starts.
+The module constants (``OUT_DIR``, ``OUT_FILE``, ``INPUT1``, ``INPUT2``, ``LOG_DIR``, ``START_SEED``, ``N_STARTS``,
+``JITTER_SCALE``, ``TIME_POINTS``, ...) are read from the ``[kinopt]`` table of config.toml merged with
+``[kinopt.modes.local]`` (via ``config_loader.load``) on first use, not on import, so KinOpt can be imported and
+used as a library without a config.toml. `ensure_output_dirs()` creates the results and log folders when a run
+starts.
 """
 from __future__ import annotations
 
 import argparse
+from functools import lru_cache
 from pathlib import Path
 import numpy as np
 
 from config_loader import load
 from kinopt.local.opt.methods import METHOD_ALIASES, METHODS
 
-_CFG = load("local", "kinopt")
-_PATHS = _CFG.get("_paths", {}) or {}
-PROJECT_ROOT = Path(_CFG["_root"])
+DEFAULT_TIME_POINTS = [0.0, 0.5, 0.75, 1.0, 2.0, 4.0, 8.0, 16.0, 30.0, 60.0, 120.0, 240.0, 480.0, 960.0]
 
-DATA_DIR = PROJECT_ROOT / _PATHS.get("data_dir", "data")
-OUT_DIR = PROJECT_ROOT / _PATHS.get("results_dir", "results")
-LOG_DIR = PROJECT_ROOT / _PATHS.get("logs_dir", "results/logs")
-ODE_DATA_DIR = PROJECT_ROOT / _PATHS.get("ode_data_dir", "data/ode")
 
+@lru_cache(maxsize=1)
+def _values() -> dict:
+    """Read config.toml once (on first use) and return the derived paths and defaults."""
+    cfg = load("local", "kinopt")
+    paths = cfg.get("_paths", {}) or {}
+    root = Path(cfg["_root"])
+    data_dir = root / paths.get("data_dir", "data")
+    out_dir = root / paths.get("results_dir", "results")
+    return {
+        "_CFG": cfg,
+        "PROJECT_ROOT": root,
+        "DATA_DIR": data_dir,
+        "OUT_DIR": out_dir,
+        "LOG_DIR": root / paths.get("logs_dir", "results/logs"),
+        "ODE_DATA_DIR": root / paths.get("ode_data_dir", "data/ode"),
+        "INPUT1": data_dir / cfg.get("input1", "input1.csv"),
+        "INPUT2": data_dir / cfg.get("input2", "input2.csv"),
+        "OUT_FILE": out_dir / cfg.get("out_file", "kinopt_results.xlsx"),
+        "START_SEED": int(cfg.get("start_seed", 20260115)),
+        # Multistart settings; optional config keys, defaults are the values used before they existed.
+        "N_STARTS": int(cfg.get("n_starts", 10)),
+        "JITTER_SCALE": float(cfg.get("jitter_scale", 0.20)),
+        "TIME_POINTS": np.asarray(cfg.get("time_points", DEFAULT_TIME_POINTS), dtype=float),
+    }
+
+
+def __getattr__(name):
+    """Resolve the module constants (``OUT_DIR``, ``INPUT1``, ``START_SEED``, ...) from config.toml on first use."""
+    values = _values()
+    if name in values:
+        return values[name]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def ensure_output_dirs():
-    """Create the results and log folders of a run.
+    """Create the results and log folders of a run (from config.toml).
 
     Called by ``main()`` when a run starts; importing this module creates nothing.
     """
-    for d in (OUT_DIR, LOG_DIR):
+    for d in (_values()["OUT_DIR"], _values()["LOG_DIR"]):
         d.mkdir(parents=True, exist_ok=True)
-
-
-INPUT1 = DATA_DIR / _CFG.get("input1", "input1.csv")
-INPUT2 = DATA_DIR / _CFG.get("input2", "input2.csv")
-
-OUT_FILE = OUT_DIR / _CFG.get("out_file", "kinopt_results.xlsx")
-
-START_SEED = int(_CFG.get("start_seed", 20260115))
-# Multistart settings; optional config keys, defaults are the previous hard-coded values
-N_STARTS = int(_CFG.get("n_starts", 10))
-JITTER_SCALE = float(_CFG.get("jitter_scale", 0.20))
-
-TIME_POINTS = np.asarray(
-    _CFG.get(
-        "time_points",
-        [0.0, 0.5, 0.75, 1.0, 2.0, 4.0, 8.0, 16.0, 30.0, 60.0, 120.0, 240.0, 480.0, 960.0],
-    ),
-    dtype=float,
-)
 
 
 def parse_args():
@@ -64,6 +73,7 @@ def parse_args():
         bounds; ``estimate_missing`` is a bool; ``seg_points`` is a list of ints for ``segmented``
         scaling and ``None`` otherwise; ``copy_to_ode_data_dir`` is a bool.
     """
+    _CFG = _values()["_CFG"]
     parser = argparse.ArgumentParser(
         description="KinOpt: fit the kinase weights (alpha) and kinase-site weights (beta) to phosphosite time series. "
                     "Defaults come from config.toml."

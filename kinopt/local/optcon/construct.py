@@ -14,7 +14,7 @@ from scipy.sparse import csr_matrix
 from typing import Tuple
 from numpy.typing import NDArray
 
-from kinopt.local.config.constants import INPUT2, INPUT1
+from kinopt.local.config import constants
 
 from kinopt.local.config.logconf import LazyLogger
 
@@ -334,15 +334,17 @@ def _build_constraints(opt_method, gene_kinase_counts, unique_kinases, total_alp
         return cons
 
 
-def load_geneid_to_psites(input1_path=INPUT1):
+def load_geneid_to_psites(input1_path=None):
     """Read the Psite values of each GeneID from input1.
 
     Args:
-        input1_path (str | Path): Path to the input1 CSV (columns ``GeneID`` and ``Psite``).
+        input1_path (str | Path | None): Path to the input1 CSV (columns ``GeneID`` and ``Psite``); defaults to
+            ``INPUT1`` from config.toml.
 
     Returns:
         defaultdict: Maps each GeneID to the set of its non-empty Psite values.
     """
+    input1_path = constants.INPUT1 if input1_path is None else input1_path
     geneid_psite_map = defaultdict(set)
     with open(input1_path, newline='') as f:
         reader = csv.DictReader(f)
@@ -354,16 +356,17 @@ def load_geneid_to_psites(input1_path=INPUT1):
     return geneid_psite_map
 
 
-def get_unique_kinases(input2_path=INPUT2):
+def get_unique_kinases(input2_path=None):
     """Read the set of kinase names from input2.
 
     Args:
-        input2_path (str | Path): Path to the input2 CSV. Its ``Kinase`` column holds one name or a
-            braced list such as ``{KIN1,KIN2}``.
+        input2_path (str | Path | None): Path to the input2 CSV (defaults to ``INPUT2`` from config.toml). Its
+            ``Kinase`` column holds one name or a braced list such as ``{KIN1,KIN2}``.
 
     Returns:
         set: Unique kinase names.
     """
+    input2_path = constants.INPUT2 if input2_path is None else input2_path
     kinases = set()
     with open(input2_path, newline='') as f:
         reader = csv.DictReader(f)
@@ -379,10 +382,15 @@ def get_unique_kinases(input2_path=INPUT2):
     return kinases
 
 
-def check_kinases():
-    """Log which input2 kinases have rows in input1, with their Psites, and the found/missing counts."""
-    geneid_to_psites = load_geneid_to_psites()
-    kinases = get_unique_kinases()
+def check_kinases(input1=None, input2=None):
+    """Log which input2 kinases have rows in input1, with their Psites, and the found/missing counts.
+
+    Args:
+        input1 (str | Path | None): input1 CSV; defaults to ``INPUT1`` from config.toml.
+        input2 (str | Path | None): input2 CSV; defaults to ``INPUT2`` from config.toml.
+    """
+    geneid_to_psites = load_geneid_to_psites(input1)
+    kinases = get_unique_kinases(input2)
 
     logger.info("--- Kinase Check in input1.csv ---")
     for kinase in sorted(kinases):

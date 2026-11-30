@@ -42,14 +42,14 @@ def test_fitanalysis_entry_point_runs_on_a_results_folder(tmp_path, monkeypatch)
     metrics = compute_metrics(params, m.P_array, m.P_array.shape[1], m.gene_alpha_starts, m.gene_kinase_counts,
                               m.gene_kinase_idx, m.total_alpha, m.kinase_beta_starts, m.kinase_beta_counts,
                               m.K_data, m.K_indices, m.K_indptr)
-    monkeypatch.setattr(sheetutils, "OUT_FILE", results / "kinopt_results.xlsx")
     for name in ("plot_fits_for_gene", "plot_cumulative_residuals", "plot_autocorrelation_residuals",
                  "plot_histogram_residuals", "plot_qqplot_residuals"):
         monkeypatch.setattr(sheetutils, name, lambda *a, **k: None)
     P_est, residuals = metrics[0], metrics[1]
     sheetutils.output_results(m.P_initial, m.P_array, P_est, residuals, alpha, beta,
                               SimpleNamespace(success=True, message="synthetic", nit=0, nfev=0, fun=0.0),
-                              *metrics[2:])
+                              *metrics[2:],
+                              out_file=results / "kinopt_results.xlsx")
 
     for pkg in ("kinopt", "config"):
         shutil.copytree(ROOT / pkg, project / pkg, ignore=shutil.ignore_patterns("__pycache__"))

@@ -5,7 +5,7 @@ from pathlib import Path
 import pandas as pd
 import numpy as np
 from sklearn.preprocessing import MinMaxScaler
-from kinopt.local.config.constants import INPUT1, INPUT2
+from kinopt.local.config import constants
 
 
 def format_duration(seconds):
@@ -46,7 +46,7 @@ def copy_workbook_to_ode_data_dir(out_file, ode_data_dir, requested):
     return dest
 
 
-def load_and_scale_data(estimate_missing, scaling_method, split_point, seg_points):
+def load_and_scale_data(estimate_missing, scaling_method, split_point, seg_points, input1=None, input2=None):
     """Read input1 and input2, scale the input1 time series and parse the input2 kinase lists.
 
     The ``Kinase`` column of input2 (``{KIN1,KIN2}`` strings) becomes a list of names. When
@@ -58,15 +58,17 @@ def load_and_scale_data(estimate_missing, scaling_method, split_point, seg_point
         scaling_method (str): Scaling method for the ``x1`` ... ``x14`` columns (see ``apply_scaling``).
         split_point (int): Split column index for ``temporal`` scaling.
         seg_points (list[int] | None): Segment boundaries for ``segmented`` scaling.
+        input1 (str | Path | None): input1 CSV; defaults to ``INPUT1`` from config.toml.
+        input2 (str | Path | None): input2 CSV; defaults to ``INPUT2`` from config.toml.
 
     Returns:
         tuple: ``(full_df, interaction_df, observed)``: scaled input1, input2 with parsed kinase lists,
         and the input1 rows of the input2 sites (inner merge on ``GeneID`` and ``Psite``).
     """
-    full_hgnc_df = pd.read_csv(INPUT1)
+    full_hgnc_df = pd.read_csv(constants.INPUT1 if input1 is None else input1)
     time_series_cols = [f'x{i}' for i in range(1, 15)]
     full_hgnc_df = apply_scaling(full_hgnc_df, time_series_cols, scaling_method, split_point, seg_points)
-    interaction_df = pd.read_csv(INPUT2, header=0)
+    interaction_df = pd.read_csv(constants.INPUT2 if input2 is None else input2, header=0)
     if estimate_missing:
         observed = full_hgnc_df.merge(interaction_df.iloc[:, :2], on=["GeneID", "Psite"])
         interaction_df['Kinase'] = interaction_df['Kinase'].str.strip('{}').apply(

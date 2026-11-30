@@ -6,7 +6,7 @@ import re
 from datetime import datetime
 from logging.handlers import RotatingFileHandler
 
-from kinopt.local.config.constants import LOG_DIR
+from kinopt.local.config import constants
 from kinopt.local.utils.iodata import format_duration
 
 # NOTE: This module is a near-duplicate of config/logconf.py.
@@ -85,7 +85,7 @@ def setup_logger(
         name=DEFAULT_LOGGER_NAME,
         log_file=None,
         level=logging.DEBUG,
-        log_dir=LOG_DIR,
+        log_dir=None,
         rotate=True,
         max_bytes=2 * 1024 * 1024,
         backup_count=5
@@ -99,7 +99,8 @@ def setup_logger(
         name (str): Logger name; also the log file name prefix.
         log_file (str | None): Log file path. Defaults to ``<log_dir>/<name>_<YYYYMMDD>.log``.
         level (int): Logger level.
-        log_dir (str | Path): Directory for the default log file; created if missing.
+        log_dir (str | Path | None): Directory for the default log file; created if missing. Defaults to
+            ``LOG_DIR`` from config.toml.
         rotate (bool): Use a ``RotatingFileHandler`` instead of a plain ``FileHandler``.
         max_bytes (int): Size at which the log file is rotated.
         backup_count (int): Number of rotated files to keep.
@@ -107,6 +108,8 @@ def setup_logger(
     Returns:
         logging.Logger: The configured logger.
     """
+    if log_dir is None:
+        log_dir = constants.LOG_DIR
     if not os.path.exists(log_dir):
         os.makedirs(log_dir)
 

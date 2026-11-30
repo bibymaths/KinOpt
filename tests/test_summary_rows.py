@@ -12,7 +12,6 @@ from test_k1_kinase_ordering import INPUT2_ROWS, _build, _full_df, _interact_df
 
 @pytest.mark.parametrize("loss_type", ["weighted", "base"])
 def test_summary_has_labelled_objective_and_true_sse(tmp_path, monkeypatch, loss_type):
-    monkeypatch.setattr(sheetutils, "OUT_FILE", tmp_path / "kinopt_results.xlsx")
     for name in ("plot_fits_for_gene", "plot_cumulative_residuals", "plot_autocorrelation_residuals",
                  "plot_histogram_residuals", "plot_qqplot_residuals"):
         monkeypatch.setattr(sheetutils, name, lambda *a, **k: None)
@@ -25,7 +24,8 @@ def test_summary_has_labelled_objective_and_true_sse(tmp_path, monkeypatch, loss
                               m.K_data, m.K_indices, m.K_indptr)
     result = SimpleNamespace(success=True, message="synthetic", nit=0, nfev=0, fun=0.123456)
     sheetutils.output_results(m.P_initial, m.P_array, metrics[0], metrics[1], alpha, beta, result, *metrics[2:],
-                              loss_type=loss_type)
+                              loss_type=loss_type,
+                              out_file=tmp_path / "kinopt_results.xlsx")
     summary = pd.read_excel(tmp_path / "kinopt_results.xlsx", sheet_name="Summary").set_index("Metric").Value
     assert "SSE" in summary.index and f"Objective ({loss_type})" in summary.index
     assert float(summary[f"Objective ({loss_type})"]) == pytest.approx(0.123456)
