@@ -95,6 +95,9 @@ twine = "*"
 changelog = "git cliff -o docs/CHANGELOG.md"
 changelog-unreleased = "git cliff --unreleased"
 changelog-latest = "git cliff --latest -o docs/CHANGELOG.md"
+# Before tagging: label the unreleased commits with the new version, e.g. `pixi run changelog-release v0.10.0`
+changelog-release = "git cliff -o docs/CHANGELOG.md --tag"
+check-release = "python scripts/check_release.py"
 
 test = "PYTHONPATH=. pytest"
 test-cov = "PYTHONPATH=. pytest --cov=. --cov-report=term-missing"
@@ -109,8 +112,6 @@ docs-build = "PYTHONPATH=. zensical build"
 
 tree-clean = "tree -a -I '.git|.pixi|.venv|venv|env|ENV|__pycache__|.pytest_cache|.mypy_cache|.ruff_cache|.tox|dist|build|*.egg-info|results_*|result_*|logs|.ipynb_checkpoints'"
 
-build-package = "python -m build"
-publish-pypi = "twine upload dist/*"
 
 [environments]
 default = { solve-group = "default" }
