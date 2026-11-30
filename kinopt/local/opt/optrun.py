@@ -440,9 +440,10 @@ def multistart_run_optimization(obj_fun, params_initial, opt_method, bounds, con
     Runs run_optimization multiple times in parallel and returns (best_result, best_params, outcomes).
 
     Selection logic (sophisticated but simple):
-      1) If prefer_feasible: prefer (cv <= 0) or smallest constraint violation.
-      2) Then lowest objective.
-      3) Then success=True as tie-breaker.
+      1) If prefer_feasible: feasible starts (cv <= CONSTRAINT_TOL) first.
+      2) Then success=True first.
+      3) Feasible starts: lowest objective, then smallest violation.
+         Infeasible starts: smallest violation, then lowest objective.
       4) Then shortest runtime as final tie-breaker.
 
     Args:
@@ -484,11 +485,12 @@ def multistart_run_optimization(obj_fun, params_initial, opt_method, bounds, con
         # if prefer_feasible, hard-prioritize feasible (cv <= 0 or very small)
         feasible = (o.constr_violation <= CONSTRAINT_TOL)
         if prefer_feasible:
+            # Among feasible starts the objective decides; violation only orders infeasible starts
             return (
                 0 if feasible else 1,  # feasible first
                 0 if o.success else 1,  # converged/successful first
-                o.constr_violation,  # then smallest violation
-                o.fun,  # then objective
+                o.fun if feasible else o.constr_violation,
+                o.constr_violation if feasible else o.fun,
                 o.runtime_s  # then runtime
             )
         return (o.fun, 0 if o.success else 1, o.constr_violation, o.runtime_s)
