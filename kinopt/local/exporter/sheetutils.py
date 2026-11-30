@@ -1,5 +1,6 @@
 """Excel workbook and parameter archive export for kinopt.local."""
 
+import numpy as np
 import pandas as pd
 from kinopt.local.config.constants import TIME_POINTS, OUT_FILE
 from kinopt.local.exporter.helpers import build_genes_data
@@ -10,13 +11,13 @@ logger = LazyLogger()
 
 
 def output_results(P_initial, P_init_dense, P_estimated, residuals, alpha_values, beta_values,
-                   result, mse, rmse, mae, mape, r_squared):
+                   result, mse, rmse, mae, mape, r_squared, loss_type="weighted"):
     """Log the fit, draw the per-gene plots and write the results workbook.
 
     Writes ``OUT_FILE`` with the sheets "Alpha Values", "Beta Values", "Summary", "Observed",
     "Estimated" and "Residuals", and saves fit and residual plots for each gene to ``OUT_DIR``.
-    The "SSE" row of the Summary sheet holds ``result.fun``, the objective value of the selected loss,
-    not the sum of squared errors.
+    The Summary sheet holds the objective value of the selected loss (``result.fun``) in the row
+    "Objective (<loss_type>)", and the unweighted sum of squared residuals in the row "SSE".
 
     Args:
         P_initial (dict): Site data keyed by ``(gene, psite)``, in row order.
@@ -32,6 +33,7 @@ def output_results(P_initial, P_init_dense, P_estimated, residuals, alpha_values
         mae (float): Mean absolute error.
         mape (float): Mean absolute percentage error, in percent.
         r_squared (float): Coefficient of determination.
+        loss_type (str): Loss used for the objective; names the "Objective (<loss_type>)" row.
     """
     logger.info("Optimized Alpha values:")
     for (gene, psite), kinases in alpha_values.items():
@@ -79,10 +81,10 @@ def output_results(P_initial, P_init_dense, P_estimated, residuals, alpha_values
         pd.DataFrame(beta_list).to_excel(writer, sheet_name="Beta Values", index=False)
 
         summary = {
-            'Metric': ["Success", "Message", "Iterations", "Function Evaluations", "SSE", "MSE", "RMSE", "MAE", "MAPE",
-                       "R-squared"],
+            'Metric': ["Success", "Message", "Iterations", "Function Evaluations", f"Objective ({loss_type})", "SSE",
+                       "MSE", "RMSE", "MAE", "MAPE", "R-squared"],
             'Value': [("Success" if result.success else "Failure"), result.message, result.nit, result.nfev, result.fun,
-                      mse, rmse, mae, mape, r_squared]
+                      float(np.sum(np.asarray(residuals, dtype=float) ** 2)), mse, rmse, mae, mape, r_squared]
         }
         pd.DataFrame(summary).to_excel(writer, sheet_name="Summary", index=False)
 

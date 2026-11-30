@@ -129,7 +129,7 @@ def main():
                                                                               K_data, K_indices, K_indptr)
 
     output_results(P_initial, P_init_dense, P_estimated, residuals, alpha_values, beta_values,
-                   result, mse, rmse, mae, mape, r_squared)
+                   result, mse, rmse, mae, mape, r_squared, loss_type=loss_type)
 
     # Copy output file to ODE data directory only when asked (--copy_to_ode_data_dir).
     copied = copy_workbook_to_ode_data_dir(OUT_FILE, ODE_DATA_DIR, copy_to_ode_data_dir)
