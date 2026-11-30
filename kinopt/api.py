@@ -464,11 +464,16 @@ def run(config: RunConfig, progress=None) -> RunResult:
     upper = np.array([hi for _, hi in bounds], dtype=float)
     kkt = kkt_diagnostics(grad, x, A, b, lower, upper, solver_multipliers=getattr(result, "multipliers", None),
                           eq_labels=eq_labels[:A.shape[0]], param_labels=param_labels)
+    # Cross-check with multipliers estimated by least squares from the same gradient (run_config.json and log).
+    kkt_est = kkt_diagnostics(grad, x, A, b, lower, upper, solver_multipliers=None,
+                              eq_labels=eq_labels[:A.shape[0]], param_labels=param_labels)
     with pd.ExcelWriter(workbook, engine="openpyxl", mode="a") as writer:
         kkt.conditions.assign(source=kkt.source).to_excel(writer, sheet_name="KKT", index=False)
         kkt.multipliers.to_excel(writer, sheet_name="KKT Multipliers", index=False)
-    logger.info("KKT diagnostics (" + kkt.source + " multipliers): " + "; ".join(
-        f"{r.condition} {r.residual:.3g} ({'pass' if r.passed else 'fail'})" for r in kkt.conditions.itertuples()))
+    for report in (kkt, kkt_est):
+        logger.info("KKT diagnostics (" + report.source + " multipliers): " + "; ".join(
+            f"{r.condition} {r.residual:.3g} ({'pass' if r.passed else 'fail'})"
+            for r in report.conditions.itertuples()))
 
     if c.copy_to_ode_data_dir is not None:
         copied = copy_workbook_to_ode_data_dir(workbook, c.copy_to_ode_data_dir, True)
@@ -491,7 +496,10 @@ def run(config: RunConfig, progress=None) -> RunResult:
         "inputs": [{"name": n, "path": str(p), "sha256": _sha256(p), "bytes": Path(p).stat().st_size}
                    for n, p in (("input1", c.input1), ("input2", c.input2))],
         "kkt": {"source": kkt.source, "passed": kkt.passed,
-                "conditions": kkt.conditions.to_dict(orient="records")},
+                "conditions": kkt.conditions.to_dict(orient="records"),
+                "gradient_inf_norm": float(np.max(np.abs(grad))),
+                "estimated_multipliers": {"source": kkt_est.source, "passed": kkt_est.passed,
+                                          "conditions": kkt_est.conditions.to_dict(orient="records")}},
     }
     (out_dir / "run_config.json").write_text(json.dumps(provenance, indent=2, default=str))
 

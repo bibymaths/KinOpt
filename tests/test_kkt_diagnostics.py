@@ -49,3 +49,27 @@ def test_infeasible_point_fails_primal_feasibility():
     x = np.array([0.7, 0.4, 0.0])  # sums to 1.1
     rep = kkt_diagnostics(grad(x), x, A, B, LOWER, UPPER)
     assert not rep.conditions.set_index("condition")["passed"]["primal feasibility"]
+
+
+def test_estimated_multipliers_are_fast_on_a_degenerate_kinopt_sized_problem():
+    # Sites with one kinase have alpha = 1: the sum-to-one row and the upper bound coincide (rank-deficient
+    # system, as on real inputs); an iterative least-squares solver did not finish on such a problem.
+    import time
+    rng = np.random.default_rng(0)
+    sizes = np.r_[np.ones(25, dtype=int), rng.integers(2, 7, size=40)]
+    n = int(sizes.sum())
+    A = np.zeros((len(sizes), n))
+    starts = np.r_[0, np.cumsum(sizes)[:-1]]
+    for i, (s, k) in enumerate(zip(starts, sizes)):
+        A[i, s:s + k] = 1.0
+    b = np.ones(len(sizes))
+    x = np.zeros(n)
+    for s, k in zip(starts, sizes):
+        x[s] = 1.0  # one parameter per group at 1 (at its upper bound if the group has one member), the rest at 0
+    lam = rng.normal(size=len(sizes))
+    mu = np.where(x == 0, rng.uniform(0.1, 1.0, size=n), 0.0)
+    grad = -A.T @ lam + mu
+    t = time.time()
+    rep = kkt_diagnostics(grad, x, A, b, np.zeros(n), np.ones(n))
+    assert time.time() - t < 10
+    assert rep.source == "estimated" and rep.passed, rep.conditions

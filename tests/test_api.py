@@ -83,6 +83,9 @@ def test_run_writes_results_kkt_and_provenance(tmp_path):
     prov = json.loads((proj / "results" / "run_config.json").read_text())
     assert prov["config"]["prediction_transform"] == "clip" and prov["config"]["start_seed"] == 20260115
     assert len(prov["seeds"]) == 2 and prov["kinopt_version"] == kinopt.__version__
+    # KKT cross-check: the same gradient with least-squares-estimated multipliers
+    est = prov["kkt"]["estimated_multipliers"]
+    assert est["source"] == "estimated" and {c["condition"] for c in est["conditions"]} == set(sheets["KKT"]["condition"])
     out = api.read_results(proj / "results")
     assert out.best_objective == pytest.approx(res.best_objective)
     assert len(out.multistart) == 2 and "Alpha Values" in out.sheets

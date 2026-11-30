@@ -10,8 +10,8 @@ and bounds ``l <= x <= u``. At a KKT point there are multipliers λ (free sign) 
 
 λ comes from the solver when it reports equality multipliers (SciPy SLSQP's ``result.multipliers``, whose sign
 convention is the opposite of the one above); otherwise λ is estimated. The bound multipliers are always estimated:
-by least squares on the active bounds with μ >= 0 (``scipy.optimize.lsq_linear``). Each residual is compared with a
-tolerance and gets a pass/fail verdict.
+by least squares on the active bounds with μ >= 0 (``scipy.optimize.lsq_linear``, method BVLS). Each residual is
+compared with a tolerance and gets a pass/fail verdict.
 """
 from __future__ import annotations
 
@@ -93,12 +93,15 @@ def kkt_diagnostics(grad, x, A, b, lower, upper, solver_multipliers=None, tolera
         # Bound multipliers from the remaining stationarity residual, mu >= 0.
         M = np.hstack([-E_l, E_u])
         rhs = -(g + A.T @ lam)
-        mu = lsq_linear(M, rhs, bounds=(0.0, np.inf)).x if M.shape[1] else np.zeros(0)
+        mu = lsq_linear(M, rhs, bounds=(0.0, np.inf), method="bvls").x if M.shape[1] else np.zeros(0)
     else:
         source = "estimated"
         M = np.hstack([A.T, -E_l, E_u])
         lo = np.r_[np.full(m, -np.inf), np.zeros(act_l.size + act_u.size)]
-        z = lsq_linear(M, -g, bounds=(lo, np.full(M.shape[1], np.inf)), lsmr_tol="auto").x
+        # BVLS (active set, exact for small dense problems): the system is often rank-deficient (a site with one
+        # kinase has alpha = 1, where its sum-to-one row and its upper bound coincide), and the default iterative
+        # solver did not finish or returned inexact multipliers on such systems.
+        z = lsq_linear(M, -g, bounds=(lo, np.full(M.shape[1], np.inf)), method="bvls").x
         lam, mu = z[:m], z[m:]
     mu_l = np.zeros(n)
     mu_u = np.zeros(n)
