@@ -18,9 +18,9 @@ This changelog is generated from the Git history with [git-cliff](https://git-cl
 """
 body = """
 {% if version %}\
-## [{{ version | trim_start_matches(pat="v") }}] - {{ timestamp | date(format="%Y-%m-%d") }}
+## {{ version | trim_start_matches(pat="v") }} - {{ timestamp | date(format="%Y-%m-%d") }}
 {% else %}\
-## [Unreleased]
+## Unreleased
 {% endif %}\
 {%- for group, commits in commits | group_by(attribute="group") %}
 
@@ -51,6 +51,8 @@ commit_preprocessors = [
   { pattern = "\\[https://github\\.com/bibymaths/phoskintime/issues/([0-9]+)\\]", replace = "(phoskintime#$1)" },
   { pattern = "^\\[bibymaths/phoskintime#([0-9]+)\\]\\s*", replace = "" },
   { pattern = "^Populate with repo files:?", replace = "Initialize the repository from PhosKinTime" },
+  # Config section names such as [kinopt] would render as link references.
+  { pattern = "\\[(kinopt|paths)([^\\]]*)\\]( [a-z_]+)?", replace = "`[$1$2]$3`" },
   # Trailers are not part of the changelog line.
   { pattern = "\\n\\s*Co-Authored-By:.*", replace = "" },
 ]
