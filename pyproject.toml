@@ -53,6 +53,7 @@ Issues = "https://github.com/bibymaths/KinOpt/issues"
 [project.scripts]
 kinopt = "kinopt.cli:main"
 kinopt-local = "kinopt.local.__main__:main"
+kinopt-app = "kinopt.app.__main__:main"
 
 [tool.setuptools]
 py-modules = ["config_loader"]
@@ -62,3 +63,4 @@ include = ["kinopt", "kinopt.*"]
 
 [tool.setuptools.package-data]
 "kinopt.bundle" = ["contract/*/*.json"]
+"kinopt.app" = ["static/*"]

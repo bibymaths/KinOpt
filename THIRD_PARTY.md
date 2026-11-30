@@ -11,6 +11,13 @@ PhosKinTime-Vis built from **Noto Sans** Bold, Copyright 2022 The Noto Project A
 (https://github.com/notofonts/latin-greek-cyrillic). Noto Sans and PKV Sans are licensed under the SIL Open Font
 License, Version 1.1 (text below). The font file itself is not distributed with KinOpt.
 
+## phoskintime-vis design tokens (kinopt-app)
+
+`kinopt/app/static/app.css` contains the design tokens and base styles of phoskintime-vis (`src/app.css`), and the
+app's layout follows phoskintime-vis's top bar and sidebar. phoskintime-vis is Copyright (c) 2026, BioVisForge,
+licensed under BSD-3-Clause (same terms as KinOpt's [`LICENSE`](LICENSE): redistribution with the copyright notice,
+the conditions and the disclaimer; no endorsement by the copyright holder's name).
+
 ## Documentation site (loaded from a CDN, not distributed)
 
 | Library | Version | License | Used for |

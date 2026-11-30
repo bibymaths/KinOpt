@@ -1,0 +1,339 @@
+// KinOpt app: plain JavaScript, no build step. Every request carries the session token.
+'use strict';
+
+const TOKEN = new URLSearchParams(location.search).get('token') || '';
+const STEPS = ['inputs', 'validation', 'configuration', 'run', 'results'];
+const LABELS = {
+  method: 'Solver', n_starts: 'Starts', prediction_transform: 'Prediction transform', loss_type: 'Loss',
+  lower_bound: 'β lower bound', upper_bound: 'β upper bound', jitter_scale: 'Jitter of the starts',
+  start_seed: 'Seed of the starting values', base_seed: 'First multistart seed',
+  estimate_missing_kinases: 'Keep sites whose kinases lack series', scaling_method: 'Scaling',
+  split_point: 'Split point (temporal scaling)', segment_points: 'Segment points (segmented scaling)',
+  time_points: 'Time points (min)', n_jobs: 'Parallel workers (-1: all cores)',
+  init_strategy: 'Multistart starting points', plots: 'Plots', fit_analysis: 'Fit analysis',
+  report: 'HTML report and folders',
+};
+const HELP = {
+  prediction_transform: 'clip = max(0, x) (default, as up to 0.10.0); none = x; softplus = log(1 + exp(x))',
+  n_starts: 'starts of the multistart; the best feasible one is kept',
+  loss_type: 'weighted is the default objective',
+};
+const TABLES = [
+  ['metrics', 'Objective and metrics'], ['convergence', 'Convergence'], ['multistart', 'Starts'],
+  ['constraint_checks', 'Constraint checks'], ['edge_weights', 'α (kinase weights)'],
+  ['regulator_weights', 'β (component weights)'], ['kkt_conditions', 'KKT'], ['kkt_multipliers', 'KKT multipliers'],
+];
+
+const state = { step: 'inputs', uploaded: {}, validated: false, defaults: null, settings: {}, run: null,
+  runState: null, results: null, table: 'metrics', timer: null };
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+
+function el(tag, attrs = {}, ...children) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') e.className = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (v !== null && v !== undefined && v !== false) e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of children.flat()) e.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  return e;
+}
+
+async function api(path, { method = 'GET', body = null, raw = null } = {}) {
+  const headers = { 'X-KinOpt-Token': TOKEN };
+  let payload = null;
+  if (raw !== null) payload = raw;
+  else if (body !== null) { headers['Content-Type'] = 'application/json'; payload = JSON.stringify(body); }
+  const r = await fetch(path, { method, headers, body: payload });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || `${r.status} ${r.statusText}`);
+  return data;
+}
+
+function msg(target, kind, text) {
+  const box = $(target);
+  box.replaceChildren(text ? el('div', { class: `msg ${kind}`, role: kind === 'error' ? 'alert' : 'status' }, text) : '');
+}
+
+function fmt(v) {
+  if (v === null || v === undefined) return 'null';
+  if (typeof v === 'number') {
+    if (Number.isInteger(v)) return String(v);
+    const a = Math.abs(v);
+    return a !== 0 && (a < 1e-3 || a >= 1e6) ? v.toExponential(4) : v.toPrecision(6).replace(/\.?0+$/, '');
+  }
+  if (typeof v === 'boolean') return v ? 'yes' : 'no';
+  return String(v);
+}
+
+function table(columns, rows) {
+  const head = el('tr', {}, columns.map((c) => el('th', { scope: 'col' }, c)));
+  const body = rows.map((r) => el('tr', {}, r.map((v) => el('td', {
+    class: v === null ? 'null' : typeof v === 'number' ? 'num' : '' }, fmt(v)))));
+  return el('div', { class: 'tbl-wrap' }, el('table', { class: 'data' }, el('thead', {}, head), el('tbody', {}, body)));
+}
+
+// ------------------------------------------------------------------------------------------------ steps
+
+function reachable(step) {
+  switch (step) {
+    case 'inputs': return true;
+    case 'validation': return Boolean(state.uploaded.input1 && state.uploaded.input2);
+    case 'configuration': return state.validated;
+    case 'run': return state.run !== null;
+    case 'results': return state.runState === 'done';
+    default: return false;
+  }
+}
+
+function go(step) {
+  if (!reachable(step)) return;
+  state.step = step;
+  for (const s of $$('[data-panel]')) s.hidden = s.dataset.panel !== step;
+  renderSteps();
+  if (step === 'results') loadResults();
+  $('#main').focus?.();
+}
+
+function renderSteps() {
+  for (const b of $$('#steps button')) {
+    const s = b.dataset.step;
+    b.disabled = !reachable(s);
+    b.classList.toggle('current', s === state.step);
+    b.classList.toggle('complete', STEPS.indexOf(s) < STEPS.indexOf(state.step) && reachable(s));
+    if (s === state.step) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
+  }
+}
+
+// ----------------------------------------------------------------------------------------------- inputs
+
+async function upload(input) {
+  const role = input.dataset.role;
+  const file = input.files[0];
+  const status = $(`[data-status="${role}"]`);
+  if (!file) return;
+  state.validated = false;
+  status.textContent = `uploading ${file.name} …`;
+  try {
+    const r = await api(`/api/upload?role=${role}&filename=${encodeURIComponent(file.name)}`,
+      { method: 'POST', raw: file });
+    state.uploaded[role] = r.path;
+    status.textContent = `${file.name} → ${r.path} (${r.bytes.toLocaleString()} bytes)`;
+    $(`#drop-${role}`).classList.add('has');
+    msg('#inputs-msg', '', '');
+  } catch (e) {
+    delete state.uploaded[role];
+    status.textContent = '';
+    $(`#drop-${role}`).classList.remove('has');
+    msg('#inputs-msg', 'error', `${role}: ${e.message}`);
+  }
+  $('#to-validation').disabled = !(state.uploaded.input1 && state.uploaded.input2);
+  renderSteps();
+}
+
+// ------------------------------------------------------------------------------------------- validation
+
+async function validate() {
+  msg('#validation-msg', '', '');
+  state.validated = false;
+  try {
+    const r = await api('/api/validate', { method: 'POST', body: {
+      input1: state.uploaded.input1, input2: state.uploaded.input2,
+      estimate_missing_kinases: state.settings.estimate_missing_kinases ?? true } });
+    const cov = r.coverage;
+    $('#coverage').replaceChildren(...[
+      ['Sites', cov.sites], ['Kinases', cov.kinases], ['Kinases with series', cov.kinases_with_series],
+      ['Kinase–site edges', cov.edges], ['input1 rows', cov.input1_rows], ['input2 rows', cov.input2_rows],
+    ].map(([k, v]) => el('div', { class: 'stat' }, el('div', { class: 'k' }, k), el('div', { class: 'v' }, fmt(v)))));
+    $('#checks').replaceChildren(table(['Status', 'Check', 'Count', 'Detail'], r.checks.map((c) => [c[1], c[0], c[2], c[3]])));
+    for (const td of $$('#checks tbody tr td:first-child')) {
+      const s = td.textContent; td.replaceChildren(el('span', { class: `badge ${s}` }, s));
+    }
+    state.validated = r.ok;
+    if (r.ok) msg('#validation-msg', 'ok', 'The inputs pass every check.');
+    else msg('#validation-msg', 'error', 'Fix the errors above in the CSV files and upload them again.');
+  } catch (e) {
+    msg('#validation-msg', 'error', e.message);
+  }
+  $('#to-configuration').disabled = !state.validated;
+  renderSteps();
+}
+
+// ---------------------------------------------------------------------------------------- configuration
+
+function field(name) {
+  const d = state.defaults;
+  const value = state.settings[name];
+  const choices = d.choices[name];
+  let input;
+  if (choices) {
+    input = el('select', { name }, choices.map((c) => el('option', { value: c, selected: c === value }, c)));
+  } else if (typeof value === 'boolean') {
+    input = el('select', { name }, el('option', { value: 'true', selected: value }, 'yes'),
+      el('option', { value: 'false', selected: !value }, 'no'));
+  } else if (Array.isArray(value)) {
+    input = el('input', { name, type: 'text', value: value.join(', ') });
+  } else {
+    input = el('input', { name, type: 'number', value, step: Number.isInteger(value) ? '1' : 'any' });
+  }
+  input.addEventListener('change', () => readField(name, input));
+  const help = name === 'method' ? d.method_help[value] : HELP[name];
+  return el('label', {}, LABELS[name] || name, input, help ? el('span', { class: 'hint' }, help) : '');
+}
+
+function readField(name, input) {
+  const def = state.defaults.values[name];
+  const raw = input.value;
+  if (typeof def === 'boolean') state.settings[name] = raw === 'true';
+  else if (Array.isArray(def)) state.settings[name] = raw.split(',').map((x) => Number(x.trim())).filter((x) => !Number.isNaN(x));
+  else if (typeof def === 'number') state.settings[name] = Number(raw);
+  else state.settings[name] = raw;
+  if (name === 'method') renderConfig();
+}
+
+function renderConfig() {
+  const d = state.defaults;
+  $('#basic').replaceChildren(...d.basic.map(field));
+  $('#advanced').replaceChildren(...d.advanced.map(field));
+}
+
+function changedSettings() {
+  const out = {};
+  for (const [k, v] of Object.entries(state.settings)) {
+    if (JSON.stringify(v) !== JSON.stringify(state.defaults.values[k])) out[k] = v;
+  }
+  return out;
+}
+
+// ------------------------------------------------------------------------------------------------- run
+
+async function start() {
+  msg('#config-msg', '', '');
+  try {
+    const r = await api('/api/run', { method: 'POST', body: {
+      settings: changedSettings(), input1: state.uploaded.input1, input2: state.uploaded.input2 } });
+    state.run = r.run;
+    state.runState = 'running';
+    state.results = null;
+    $('#run-lead').replaceChildren('Run ', el('code', {}, r.run), ' writes to ', el('code', {}, `runs/${r.run}/`), '.');
+    msg('#run-msg', '', '');
+    go('run');
+    poll();
+  } catch (e) {
+    msg('#config-msg', 'error', e.message);
+  }
+}
+
+async function poll() {
+  clearTimeout(state.timer);
+  if (!state.run) return;
+  try {
+    const s = await api(`/api/run/status?run=${encodeURIComponent(state.run)}`);
+    state.runState = s.state;
+    $('#run-state').className = `badge ${s.state}`;
+    $('#run-state').textContent = s.state;
+    $('#run-chip').replaceChildren(el('span', { class: `badge ${s.state}` }, `${s.run}: ${s.state}`));
+    $('#run-progress-text').textContent = `${s.done} of ${s.total} starts finished · ${fmt(s.elapsed_s)} s`;
+    $('#run-best').textContent = s.best === null ? '' : `best objective so far ${fmt(s.best)}`;
+    $('#run-bar').style.width = `${s.total ? (100 * s.done) / s.total : 0}%`;
+    const log = $('#log');
+    const atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
+    log.textContent = s.log.join('\n');
+    if (atEnd) log.scrollTop = log.scrollHeight;
+    $('#cancel').disabled = s.state !== 'running';
+    $('#to-results').disabled = s.state !== 'done';
+    if (s.state === 'failed') msg('#run-msg', 'error', s.error || 'The run failed.');
+    if (s.state === 'cancelled') msg('#run-msg', 'warning', 'The run was cancelled.');
+    if (s.state === 'done') msg('#run-msg', 'ok', `Finished: selected start ${s.selected_start}.`);
+    renderSteps();
+    if (s.state === 'running') state.timer = setTimeout(poll, 1000);
+  } catch (e) {
+    msg('#run-msg', 'error', e.message);
+    state.timer = setTimeout(poll, 3000);
+  }
+}
+
+async function cancel() {
+  $('#cancel').disabled = true;
+  try { await api('/api/run/cancel', { method: 'POST', body: { run: state.run } }); } catch (e) { msg('#run-msg', 'error', e.message); }
+  poll();
+}
+
+// --------------------------------------------------------------------------------------------- results
+
+async function loadResults() {
+  if (!state.results) {
+    try {
+      state.results = await api(`/api/results?run=${encodeURIComponent(state.run)}`);
+    } catch (e) {
+      $('#results-lead').textContent = e.message;
+      return;
+    }
+  }
+  const r = state.results;
+  $('#results-lead').replaceChildren('Run ', el('code', {}, r.run), ', selected start ', String(r.selected_start), '.');
+  const metrics = r.tables.metrics ? Object.fromEntries(r.tables.metrics.rows.map((x) => [x[0], x[1] ?? x[2]])) : {};
+  const conv = r.tables.multistart ? r.tables.multistart.rows : [];
+  const keys = Object.keys(metrics);
+  const objKey = keys.find((k) => k.startsWith('Objective')) || 'Objective';
+  const kkt = r.tables.kkt_conditions ? r.tables.kkt_conditions.rows : [];
+  const cons = r.tables.constraint_checks ? r.tables.constraint_checks.rows : [];
+  $('#summary').replaceChildren(...[
+    [objKey, metrics[objKey]], ['SSE', metrics.SSE], ['R-squared', metrics['R-squared']],
+    ['Starts converged', `${conv.filter((x) => x[3]).length} of ${conv.length}`],
+    ['Constraint checks passed', `${cons.filter((x) => x[4]).length} of ${cons.length}`],
+    ['KKT conditions passed', `${kkt.filter((x) => x[3]).length} of ${kkt.length}`],
+  ].map(([k, v]) => el('div', { class: 'stat' }, el('div', { class: 'k' }, k), el('div', { class: 'v' }, fmt(v)))));
+  const dl = $('#download');
+  dl.href = `/api/bundle?run=${encodeURIComponent(r.run)}&token=${encodeURIComponent(TOKEN)}`;
+  dl.textContent = `Download ${r.bundle}`;
+  $('#tabs').replaceChildren(...TABLES.filter(([n]) => r.tables[n]).map(([n, label]) => el('button', {
+    type: 'button', role: 'tab', 'aria-selected': n === state.table ? 'true' : 'false',
+    onclick: () => { state.table = n; loadResults(); } }, label)));
+  const t = r.tables[state.table];
+  $('#table').replaceChildren(t ? table(t.columns, t.rows) : '');
+}
+
+// ------------------------------------------------------------------------------------------------- init
+
+async function init() {
+  const saved = localStorage.getItem('kinopt-theme');
+  if (saved) document.documentElement.dataset.theme = saved;
+  $('#theme').addEventListener('click', () => {
+    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem('kinopt-theme', next);
+  });
+  for (const b of $$('#steps button')) b.addEventListener('click', () => go(b.dataset.step));
+  for (const b of $$('[data-goto]')) b.addEventListener('click', () => go(b.dataset.goto));
+  for (const i of $$('input[type=file]')) i.addEventListener('change', () => upload(i));
+  $('#to-validation').addEventListener('click', () => { go('validation'); validate(); });
+  $('#to-configuration').addEventListener('click', () => go('configuration'));
+  $('#reset').addEventListener('click', () => { state.settings = structuredClone(state.defaults.values); renderConfig(); });
+  $('#start').addEventListener('click', start);
+  $('#cancel').addEventListener('click', cancel);
+  $('#to-results').addEventListener('click', () => go('results'));
+  try {
+    const s = await api('/api/state');
+    $('#workdir').textContent = s.workdir;
+    state.defaults = s.defaults;
+    state.settings = structuredClone(s.defaults.values);
+    renderConfig();
+    for (const f of s.files) {
+      const role = f.replace(/^inputs\//, '').replace(/\.csv$/, '');
+      if (role === 'input1' || role === 'input2') {
+        state.uploaded[role] = f;
+        $(`[data-status="${role}"]`).textContent = `${f} (already in the working folder)`;
+        $(`#drop-${role}`).classList.add('has');
+      }
+    }
+    $('#to-validation').disabled = !(state.uploaded.input1 && state.uploaded.input2);
+  } catch (e) {
+    msg('#inputs-msg', 'error', e.message);
+  }
+  go('inputs');
+}
+
+document.addEventListener('DOMContentLoaded', init);
