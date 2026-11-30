@@ -53,6 +53,13 @@ def build_parser() -> argparse.ArgumentParser:
     _add_config(p)
     p.add_argument("--input1", type=Path, default=None)
     p.add_argument("--input2", type=Path, default=None)
+    p = sub.add_parser("example", help="write the synthetic example project (config.toml and two CSV files)")
+    p.add_argument("folder", type=Path)
+    p.add_argument("--n-starts", type=int, default=4)
+
+    p = sub.add_parser("app", help="start the guided GUI (the same as kinopt-app)")
+    p.add_argument("app_args", nargs=argparse.REMAINDER, help="options of kinopt-app")
+
     p = sub.add_parser("readout", help="network readout of a results folder: every analysis table as CSV")
     p.add_argument("results_dir", type=Path)
     p.add_argument("--out", type=Path, default=None, help="output folder (default <results_dir>/readout)")
@@ -62,6 +69,18 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("results_dir", type=Path)
     p.add_argument("--out", type=Path, default=None, help="CSV to write (default <results_dir>/curve_similarity.csv)")
     return parser
+
+
+def _example(args) -> int:
+    from kinopt.examples import write_example
+    cfg = write_example(args.folder, n_starts=args.n_starts)
+    print(f"example project in {args.folder}: run it with `kinopt run --config {cfg}`")
+    return 0
+
+
+def _app(args) -> int:
+    from kinopt.app.__main__ import main as app_main
+    return app_main(args.app_args)
 
 
 def _readout(args) -> int:
@@ -139,7 +158,7 @@ def main(argv=None) -> int:
     """
     args = build_parser().parse_args(argv)
     return {"run": _run, "validate": _validate, "bundle": _bundle, "readout": _readout,
-            "similarity": _similarity}[args.command](args)
+            "similarity": _similarity, "example": _example, "app": _app}[args.command](args)
 
 
 if __name__ == "__main__":

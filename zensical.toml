@@ -81,6 +81,8 @@ pymdownx.extra = {}
 pymdownx.highlight = {}
 pymdownx.arithmatex.inline_syntax = ["$", "$"]
 pymdownx.arithmatex.block_syntax = ["$$", "$$"]
+pymdownx.snippets.base_path = ["docs"]
+pymdownx.snippets.check_paths = true
 pymdownx.superfences.custom_fences = [
   { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
 ]

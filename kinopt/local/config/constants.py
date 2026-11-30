@@ -69,10 +69,23 @@ def ensure_output_dirs():
         d.mkdir(parents=True, exist_ok=True)
 
 
+def _local_settings(config_path) -> dict:
+    """``[kinopt]`` merged with ``[kinopt.modes.local]`` of a config.toml."""
+    try:
+        import tomllib
+    except ModuleNotFoundError:  # pragma: no cover
+        import tomli as tomllib
+    raw = tomllib.loads(Path(config_path).read_text())
+    kin = dict(raw.get("kinopt", {}) or {})
+    kin.update((kin.pop("modes", {}) or {}).get("local", {}) or {})
+    return kin
+
+
 def parse_args_namespace(argv=None):
     """Parse the kinopt.local command-line arguments, with defaults from config.toml.
 
-    Defaults come from config.toml (``[kinopt]`` merged with ``[kinopt.modes.local]``).
+    Defaults come from config.toml (``[kinopt]`` merged with ``[kinopt.modes.local]``): the file given with
+    ``--config``, else the one ``config_loader`` finds.
 
     Args:
         argv (list[str] | None): Arguments to parse; defaults to ``sys.argv[1:]``.
@@ -80,12 +93,20 @@ def parse_args_namespace(argv=None):
     Returns:
         argparse.Namespace: All options, including ``prediction_transform`` and ``copy_to_ode_data_dir``.
     """
-    _CFG = _values()["_CFG"]
+    pre = argparse.ArgumentParser(add_help=False)
+    pre.add_argument("--config", type=Path, default=None)
+    config_path = pre.parse_known_args(argv)[0].config
+    if config_path is not None:
+        _CFG = _local_settings(config_path)
+    else:
+        _CFG = _values()["_CFG"]
     parser = argparse.ArgumentParser(
         description="KinOpt: fit the kinase weights (alpha) and kinase-site weights (beta) to phosphosite time series. "
                     "Defaults come from config.toml."
     )
 
+    parser.add_argument("--config", type=Path, default=None,
+                        help="config.toml to use (default: the one above the working directory, or in the clone)")
     parser.add_argument("--lower_bound", type=float, default=float(_CFG.get("lower_bound", -4.0)))
     parser.add_argument("--upper_bound", type=float, default=float(_CFG.get("upper_bound", 4.0)))
 

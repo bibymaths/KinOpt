@@ -4,7 +4,17 @@ Reads config.toml, applies the command-line options (``--lower_bound``, ``--meth
 ... with underscores, as before) and runs the fit with ``kinopt.api.run``, the same function the ``kinopt run``
 command, the GUI and library users call.
 """
+from pathlib import Path
+
 from kinopt.local.config.constants import parse_args_namespace
+
+
+def _paths(config_path) -> dict:
+    try:
+        import tomllib
+    except ModuleNotFoundError:  # pragma: no cover
+        import tomli as tomllib
+    return tomllib.loads(Path(config_path).read_text()).get("paths", {}) or {}
 
 
 def main(argv=None):
@@ -21,13 +31,18 @@ def main(argv=None):
     from kinopt import api
     from kinopt.local.config import constants
 
+    config_path = args.config if args.config is not None else constants.PROJECT_ROOT / "config.toml"
+    ode_dir = None
+    if args.copy_to_ode_data_dir:
+        ode_dir = (constants.ODE_DATA_DIR if args.config is None
+                   else Path(args.config).resolve().parent / _paths(args.config).get("ode_data_dir", "data"))
     config = api.load_config(
-        constants.PROJECT_ROOT / "config.toml",
+        config_path,
         lower_bound=args.lower_bound, upper_bound=args.upper_bound, loss_type=args.loss_type,
         estimate_missing_kinases=args.estimate_missing_kinases == "yes", scaling_method=args.scaling_method,
         split_point=args.split_point, segment_points=[int(p) for p in args.segment_points.split(",")],
         method=args.method, prediction_transform=args.prediction_transform,
-        copy_to_ode_data_dir=constants.ODE_DATA_DIR if args.copy_to_ode_data_dir else None,
+        copy_to_ode_data_dir=ode_dir,
     )
     result = api.run(config)
     for fpath in [config.results_dir / "report.html"]:
