@@ -81,37 +81,6 @@ def _tidy_series(sheet: pd.DataFrame, time_points) -> pd.DataFrame:
     return out[["entity", "site", "time", "value"]]
 
 
-def _analysis_tables(alpha, beta, series, observed, estimated, time_points, transform, bounds):
-    """The tables that carry the data of the former app figures and script outputs (``kinopt.analysis``)."""
-    from kinopt import analysis as an
-    tp = list(time_points)
-    a = alpha.rename(columns=str)
-    b = beta.rename(columns=str)
-    kw = dict(time_points=tp)
-    ko = an.knockouts(a, b, series, **kw, renormalize=True, transform="none")
-    frag = an.target_fragility(a, b, series, **kw, observed=observed, transform="none")
-    edges = an.network_edges(a, ko, frag)
-    out = {
-        "kinase_activity": an.kinase_activity(b, series, **kw),
-        "kinase_activity_summary": an.kinase_activity_summary(b, series, **kw),
-        "kinase_site_detail": an.kinase_site_detail(b, series, **kw),
-        "contributions": an.contributions(a, b, series, **kw),
-        "knockouts": ko,
-        "knockout_matrix": an.knockout_matrix(ko),
-        "target_dominance": an.target_dominance(a, b, series, **kw),
-        "target_fragility": frag,
-        "observed_vs_reconstructed": an.observed_vs_reconstructed(frag),
-        "edge_load": an.edge_load(a, b, series, **kw),
-        "kinase_load": an.kinase_load(a, b, series, **kw),
-        "bound_pressure": an.bound_pressure(b, beta_bound=bounds),
-        "network_edges": edges,
-        "network_nodes": an.network_nodes(edges),
-        "control_dag": an.control_dag(ko),
-        "curve_similarity": an.curve_similarity(observed, estimated, **kw),
-    }
-    return out
-
-
 def build_tables(results_dir) -> tuple[dict, dict]:
     """Assemble every bundle table from a results folder.
 
@@ -233,7 +202,9 @@ def build_tables(results_dir) -> tuple[dict, dict]:
         t["reconstruction"] = pd.DataFrame({"protein": per["protein"], "psite": per["psite"],
                                             "max_abs_error": per["err"], "tolerance": 1e-12,
                                             "reproduced": per["err"] <= 1e-12})
-        t.update(_analysis_tables(alpha, beta, series, observed, estimated, tp, transform, (lower, upper)))
+        from kinopt.analysis.readout import RunData, analysis_tables
+        t.update(analysis_tables(RunData(alpha, beta, series, observed, estimated, tp, transform, (lower, upper),
+                                         run_config, workbook)))
 
     context = {"run_config": run_config, "workbook": workbook, "results_dir": results_dir, "params": params,
                "param_labels": [" ".join(str(x) for x in lab if x is not None) for lab in labels],

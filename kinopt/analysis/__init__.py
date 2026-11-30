@@ -28,9 +28,14 @@ from kinopt.analysis.network import (
     target_fragility,
     time_windows,
 )
+from kinopt.analysis.readout import RunData, analysis_tables, load_run, network_readout
 from kinopt.analysis.similarity import curve_similarity, frechet_distance
 
 __all__ = [
+    "RunData",
+    "analysis_tables",
+    "load_run",
+    "network_readout",
     "DEFAULT_TIME_POINTS",
     "apply_transform",
     "auc",

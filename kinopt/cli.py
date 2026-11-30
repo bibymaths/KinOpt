@@ -53,7 +53,34 @@ def build_parser() -> argparse.ArgumentParser:
     _add_config(p)
     p.add_argument("--input1", type=Path, default=None)
     p.add_argument("--input2", type=Path, default=None)
+    p = sub.add_parser("readout", help="network readout of a results folder: every analysis table as CSV")
+    p.add_argument("results_dir", type=Path)
+    p.add_argument("--out", type=Path, default=None, help="output folder (default <results_dir>/readout)")
+    p.add_argument("--input1", type=Path, default=None, help="input1 (default: the path recorded by the run)")
+
+    p = sub.add_parser("similarity", help="Fréchet distance between observed and estimated series per site")
+    p.add_argument("results_dir", type=Path)
+    p.add_argument("--out", type=Path, default=None, help="CSV to write (default <results_dir>/curve_similarity.csv)")
     return parser
+
+
+def _readout(args) -> int:
+    from kinopt.analysis import network_readout
+    out = args.out or args.results_dir / "readout"
+    out.mkdir(parents=True, exist_ok=True)
+    for name, table in network_readout(args.results_dir, input1=args.input1).items():
+        table.to_csv(out / f"{name}.csv", index=False)
+    print(f"readout tables in {out}")
+    return 0
+
+
+def _similarity(args) -> int:
+    from kinopt.analysis import curve_similarity, load_run
+    run = load_run(args.results_dir)
+    out = args.out or args.results_dir / "curve_similarity.csv"
+    curve_similarity(run.observed, run.estimated, run.time_points).to_csv(out, index=False)
+    print(f"curve similarity in {out}")
+    return 0
 
 
 def _run(args) -> int:
@@ -111,7 +138,8 @@ def main(argv=None) -> int:
         int: Exit status.
     """
     args = build_parser().parse_args(argv)
-    return {"run": _run, "validate": _validate, "bundle": _bundle}[args.command](args)
+    return {"run": _run, "validate": _validate, "bundle": _bundle, "readout": _readout,
+            "similarity": _similarity}[args.command](args)
 
 
 if __name__ == "__main__":
