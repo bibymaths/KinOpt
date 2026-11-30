@@ -12,7 +12,7 @@ logger = LazyLogger()
 
 def output_results(P_initial, P_init_dense, P_estimated, residuals, alpha_values, beta_values,
                    result, mse, rmse, mae, mape, r_squared, loss_type="weighted", out_file=None, out_dir=None,
-                   time_points=None, plots=True):
+                   time_points=None, plots=True, summary_extra=None):
     """Log the fit, draw the per-gene plots and write the results workbook.
 
     Writes ``OUT_FILE`` with the sheets "Alpha Values", "Beta Values", "Summary", "Observed",
@@ -39,6 +39,7 @@ def output_results(P_initial, P_init_dense, P_estimated, residuals, alpha_values
         out_dir (str | Path | None): Folder for the per-gene plots; defaults to ``OUT_DIR`` from config.toml.
         time_points (array | None): Time points for the plots; defaults to ``TIME_POINTS`` from config.toml.
         plots (bool): Draw the per-gene plots.
+        summary_extra (dict | None): Further Summary rows (metric name -> value), e.g. the prediction transform.
     """
     out_file = constants.OUT_FILE if out_file is None else out_file
     out_dir = constants.OUT_DIR if out_dir is None else out_dir
@@ -96,6 +97,9 @@ def output_results(P_initial, P_init_dense, P_estimated, residuals, alpha_values
             'Value': [("Success" if result.success else "Failure"), result.message, result.nit, result.nfev, result.fun,
                       float(np.sum(np.asarray(residuals, dtype=float) ** 2)), mse, rmse, mae, mape, r_squared]
         }
+        for metric, value in (summary_extra or {}).items():
+            summary['Metric'].append(metric)
+            summary['Value'].append(value)
         pd.DataFrame(summary).to_excel(writer, sheet_name="Summary", index=False)
 
         timepoints = [f'x{i + 1}' for i in range(P_init_dense.shape[1])]

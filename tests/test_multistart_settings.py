@@ -21,23 +21,21 @@ def test_defaults_match_previous_hard_coded_values():
         assert constants.JITTER_SCALE == 0.20
 
 
-def test_main_passes_configured_multistart_settings(monkeypatch):
+def test_run_passes_configured_multistart_settings(monkeypatch, tmp_path):
+    from kinopt import api
+    from kinopt.local.opt import optrun
+    from test_api import write_project
+
     seen = {}
 
     def capture(**kwargs):
         seen.update(kwargs)
         raise _Stop
 
-    monkeypatch.setattr(kmain, "N_STARTS", 64)
-    monkeypatch.setattr(kmain, "JITTER_SCALE", 0.10)
-    monkeypatch.setattr(kmain, "multistart_run_optimization", capture)
-    # synthetic inputs: data/ is not tracked
-    monkeypatch.setattr(kmain, "check_kinases", lambda: None)
-    monkeypatch.setattr(kmain, "load_and_scale_data",
-                        lambda *a: (_full_df(), _interact_df(INPUT2_ROWS), None))
-    monkeypatch.setattr(sys, "argv", ["kinopt"])
+    monkeypatch.setattr(optrun, "multistart_run_optimization", capture)
+    config = api.load_config(write_project(tmp_path, n_starts=64) / "config.toml", jitter_scale=0.10)
     with pytest.raises(_Stop):
-        kmain.main()
+        api.run(config)
     assert seen["n_starts"] == 64
     assert seen["jitter_scale"] == 0.10
     assert seen["base_seed"] == 20260115

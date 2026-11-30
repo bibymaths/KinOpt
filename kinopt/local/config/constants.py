@@ -45,11 +45,18 @@ def _values() -> dict:
     }
 
 
+_LAZY_NAMES = {"_CFG", "PROJECT_ROOT", "DATA_DIR", "OUT_DIR", "LOG_DIR", "ODE_DATA_DIR", "INPUT1", "INPUT2",
+               "OUT_FILE", "START_SEED", "N_STARTS", "JITTER_SCALE", "TIME_POINTS"}
+
+
 def __getattr__(name):
-    """Resolve the module constants (``OUT_DIR``, ``INPUT1``, ``START_SEED``, ...) from config.toml on first use."""
-    values = _values()
-    if name in values:
-        return values[name]
+    """Resolve the module constants (``OUT_DIR``, ``INPUT1``, ``START_SEED``, ...) from config.toml on first use.
+
+    Other names (for example ``__path__``, which the import system asks for) raise AttributeError without reading
+    any configuration.
+    """
+    if name in _LAZY_NAMES:
+        return _values()[name]
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
@@ -62,16 +69,16 @@ def ensure_output_dirs():
         d.mkdir(parents=True, exist_ok=True)
 
 
-def parse_args():
-    """Parse the kinopt.local command-line arguments.
+def parse_args_namespace(argv=None):
+    """Parse the kinopt.local command-line arguments, with defaults from config.toml.
 
     Defaults come from config.toml (``[kinopt]`` merged with ``[kinopt.modes.local]``).
 
+    Args:
+        argv (list[str] | None): Arguments to parse; defaults to ``sys.argv[1:]``.
+
     Returns:
-        tuple: ``(lower_bound, upper_bound, loss_type, estimate_missing, scaling_method, split_point,
-        seg_points, method, copy_to_ode_data_dir)``. ``lower_bound`` and ``upper_bound`` are the beta
-        bounds; ``estimate_missing`` is a bool; ``seg_points`` is a list of ints for ``segmented``
-        scaling and ``None`` otherwise; ``copy_to_ode_data_dir`` is a bool.
+        argparse.Namespace: All options, including ``prediction_transform`` and ``copy_to_ode_data_dir``.
     """
     _CFG = _values()["_CFG"]
     parser = argparse.ArgumentParser(
@@ -129,16 +136,40 @@ def parse_args():
     )
 
     parser.add_argument(
+        "--prediction_transform",
+        type=str,
+        choices=["clip", "none", "softplus"],
+        default=str(_CFG.get("prediction_transform", "clip")),
+        help="Transform of the prediction in the objective and in Estimated: clip (max(0, x), default), none or "
+             "softplus.",
+    )
+
+    parser.add_argument(
         "--copy_to_ode_data_dir",
         action="store_true",
         help="Also copy the results workbook into paths.ode_data_dir (may overwrite the workbook there).",
     )
 
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     # argparse does not check defaults against `choices`, so check the value from config.toml here.
     if args.method not in METHODS and args.method not in METHOD_ALIASES:
         parser.error(f"method {args.method!r} (config.toml) is not supported; choose from {', '.join(METHODS)}")
 
+    if args.prediction_transform not in ("clip", "none", "softplus"):
+        parser.error(f"prediction_transform {args.prediction_transform!r} (config.toml) is not supported")
+    return args
+
+
+def parse_args():
+    """Parse the kinopt.local command-line arguments (compatibility form of `parse_args_namespace`).
+
+    Returns:
+        tuple: ``(lower_bound, upper_bound, loss_type, estimate_missing, scaling_method, split_point,
+        seg_points, method, copy_to_ode_data_dir)``. ``lower_bound`` and ``upper_bound`` are the beta
+        bounds; ``estimate_missing`` is a bool; ``seg_points`` is a list of ints for ``segmented``
+        scaling and ``None`` otherwise; ``copy_to_ode_data_dir`` is a bool.
+    """
+    args = parse_args_namespace()
     estimate_missing = args.estimate_missing_kinases == "yes"
     seg_points = list(map(int, args.segment_points.split(","))) if args.scaling_method == "segmented" else None
 

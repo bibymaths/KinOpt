@@ -524,7 +524,7 @@ def _run_one_start(start_id, seed, obj_fun, params_initial, opt_method, bounds, 
 def multistart_run_optimization(obj_fun, params_initial, opt_method, bounds, constraints,
                                 n_starts=24, n_jobs=-1, base_seed=1234,
                                 init_strategy="hybrid", jitter_scale=0.15, prefer_feasible=True,
-                                logger=None):
+                                logger=None, progress=None):
     """Run several optimization starts in parallel and select the best one.
 
     Start ``i`` uses seed ``base_seed + i`` to sample its starting point from ``params_initial``
@@ -554,6 +554,7 @@ def multistart_run_optimization(obj_fun, params_initial, opt_method, bounds, con
         jitter_scale (float): Jitter standard deviation as a fraction of each bound's span.
         prefer_feasible (bool): Rank feasible starts first (see above).
         logger (logging.Logger): Logger for the multistart summary lines; ``None`` disables them.
+        progress (callable | None): Called as ``progress(done, total, outcome)`` each time a start finishes.
 
     Returns:
         tuple: ``(best_result, best_params, outcomes)``: the result object and solution of the selected
@@ -564,13 +565,20 @@ def multistart_run_optimization(obj_fun, params_initial, opt_method, bounds, con
     if logger:
         logger.info(f"[Multistart] n_starts={n_starts}, n_jobs={n_jobs}, strategy={init_strategy}")
 
-    outcomes = Parallel(n_jobs=n_jobs, backend="loky")(
+    outcomes = []
+    # Results arrive as the starts finish (for progress reporting); they are put back in start order before
+    # ranking, so the selection does not depend on completion order.
+    for outcome in Parallel(n_jobs=n_jobs, backend="loky", return_as="generator_unordered")(
         delayed(_run_one_start)(
             i, seeds[i], obj_fun, params_initial, opt_method, bounds, constraints,
             init_strategy, jitter_scale
         )
         for i in range(n_starts)
-    )
+    ):
+        outcomes.append(outcome)
+        if progress is not None:
+            progress(len(outcomes), n_starts, outcome)
+    outcomes.sort(key=lambda o: o.start_id)
 
     def key(o: StartOutcome):
         feasible = (o.constr_violation <= CONSTRAINT_TOL)

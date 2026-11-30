@@ -1,0 +1,95 @@
+"""The ``kinopt`` command: subcommands for running, checking and post-processing KinOpt.
+
+``kinopt run`` fits the model (the same as ``kinopt-local``), ``kinopt validate`` checks the inputs. Every
+subcommand calls the library functions of ``kinopt.api`` (and the other ``kinopt`` modules); see
+``kinopt <subcommand> --help``.
+"""
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+_RUN_OPTIONS = {
+    # option: (RunConfig field, type)
+    "--input1": ("input1", Path), "--input2": ("input2", Path), "--results-dir": ("results_dir", Path),
+    "--method": ("method", str), "--n-starts": ("n_starts", int), "--jitter-scale": ("jitter_scale", float),
+    "--start-seed": ("start_seed", int), "--loss-type": ("loss_type", str),
+    "--lower-bound": ("lower_bound", float), "--upper-bound": ("upper_bound", float),
+    "--prediction-transform": ("prediction_transform", str), "--n-jobs": ("n_jobs", int),
+}
+
+
+def _add_config(p):
+    p.add_argument("--config", type=Path, default=None,
+                   help="config.toml to read (default: the one above the working directory, or in the clone)")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Return the argument parser of the ``kinopt`` command."""
+    parser = argparse.ArgumentParser(prog="kinopt", description=__doc__.splitlines()[0])
+    from kinopt import __version__
+    parser.add_argument("--version", action="version", version=f"kinopt {__version__}")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("run", help="fit the model (settings from config.toml, overridable here)")
+    _add_config(p)
+    for opt, (_, typ) in _RUN_OPTIONS.items():
+        p.add_argument(opt, type=typ, default=None)
+    p.add_argument("--no-plots", action="store_true", help="skip the plots")
+    p.add_argument("--no-fit-analysis", action="store_true", help="skip the fit analysis")
+    p.add_argument("--no-report", action="store_true", help="skip organizing the outputs and report.html")
+    p.add_argument("--bundle", action="store_true", help="also write a run bundle (see `kinopt bundle`)")
+
+    p = sub.add_parser("validate", help="check input1 and input2 before a run")
+    _add_config(p)
+    p.add_argument("--input1", type=Path, default=None)
+    p.add_argument("--input2", type=Path, default=None)
+    return parser
+
+
+def _run(args) -> int:
+    from kinopt import api
+    overrides = {field: getattr(args, opt.lstrip("-").replace("-", "_")) for opt, (field, _) in _RUN_OPTIONS.items()}
+    overrides = {k: v for k, v in overrides.items() if v is not None}
+    overrides.update(plots=not args.no_plots, fit_analysis=not args.no_fit_analysis, report=not args.no_report)
+    config = api.load_config(args.config, **overrides)
+    result = api.run(config)
+    print(f"best objective {result.best_objective:.10g} (start {result.selected_start}); results in "
+          f"{result.results_dir}")
+    if args.bundle:
+        from kinopt.bundle import make_bundle
+        print(f"bundle: {make_bundle(result.results_dir)}")
+    return 0
+
+
+def _validate(args) -> int:
+    from kinopt import api
+    if args.input1 is None or args.input2 is None:
+        config = api.load_config(args.config)
+        input1, input2 = args.input1 or config.input1, args.input2 or config.input2
+        estimate = config.estimate_missing_kinases
+    else:
+        input1, input2, estimate = args.input1, args.input2, True
+    report = api.validate_inputs(input1, input2, estimate_missing_kinases=estimate)
+    for row in report.checks.itertuples():
+        print(f"[{row.status:7s}] {row.check}" + (f" ({row.count})" if row.count else "")
+              + (f": {row.detail}" if row.detail else ""))
+    return 0 if report.ok else 1
+
+
+def main(argv=None) -> int:
+    """Entry point of the ``kinopt`` command.
+
+    Args:
+        argv (list[str] | None): Arguments (default: ``sys.argv[1:]``).
+
+    Returns:
+        int: Exit status.
+    """
+    args = build_parser().parse_args(argv)
+    return {"run": _run, "validate": _validate}[args.command](args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
