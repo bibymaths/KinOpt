@@ -1,0 +1,56 @@
+"""Post-fit network analysis of a KinOpt result: tidy tables for kinase activities, contributions, knockouts,
+dominance, load, bound pressure and curve similarity.
+
+Ported from the legacy Streamlit app (``app/kinopt.py``) and the scripts ``scripts/kinopt_network_readout.py``
+and ``scripts/curve_similarity.py``, without plotting. ``FIGURES.md`` maps every legacy figure and CSV to the
+function that now returns its data.
+"""
+
+from kinopt.analysis.network import (
+    DEFAULT_TIME_POINTS,
+    apply_transform,
+    auc,
+    bound_pressure,
+    contributions,
+    control_dag,
+    edge_load,
+    kinase_activity,
+    kinase_activity_summary,
+    kinase_load,
+    kinase_site_detail,
+    knockout_matrix,
+    knockouts,
+    network_edges,
+    network_nodes,
+    observed_vs_reconstructed,
+    reconstruction,
+    target_dominance,
+    target_fragility,
+    time_windows,
+)
+from kinopt.analysis.similarity import curve_similarity, frechet_distance
+
+__all__ = [
+    "DEFAULT_TIME_POINTS",
+    "apply_transform",
+    "auc",
+    "bound_pressure",
+    "contributions",
+    "control_dag",
+    "curve_similarity",
+    "edge_load",
+    "frechet_distance",
+    "kinase_activity",
+    "kinase_activity_summary",
+    "kinase_load",
+    "kinase_site_detail",
+    "knockout_matrix",
+    "knockouts",
+    "network_edges",
+    "network_nodes",
+    "observed_vs_reconstructed",
+    "reconstruction",
+    "target_dominance",
+    "target_fragility",
+    "time_windows",
+]
