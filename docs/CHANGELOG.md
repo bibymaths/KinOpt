@@ -44,6 +44,7 @@ This changelog is generated from the Git history with [git-cliff](https://git-cl
 - **optimality:** Honest names, tolerance and correct arguments
 - **fitanalysis:** Working entry point; organiser files only real genes
 - Logger named "kinopt"; remove unused PhosKinTime classes
+- **plots:** Use matplotlib.colormaps (cm.get_cmap is removed)
 
 ### Changed
 
@@ -123,4 +124,5 @@ This changelog is generated from the Git history with [git-cliff](https://git-cl
 - **release:** Publish the kinopt package to PyPI (trusted publishing)
 - **release:** Refresh the 0.10.0 changelog and release notes
 - Test workflow on push and pull requests; Pages build and deploy as separate jobs
+- **release:** Regenerate the 0.10.0 changelog
 
