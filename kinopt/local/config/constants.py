@@ -96,10 +96,14 @@ def parse_args_namespace(argv=None):
     pre = argparse.ArgumentParser(add_help=False)
     pre.add_argument("--config", type=Path, default=None)
     config_path = pre.parse_known_args(argv)[0].config
+    config_missing = None
     if config_path is not None:
         _CFG = _local_settings(config_path)
     else:
-        _CFG = _values()["_CFG"]
+        try:
+            _CFG = _values()["_CFG"]
+        except FileNotFoundError as exc:  # --help still works; a run stops with a clear message below
+            _CFG, config_missing = {}, exc
     parser = argparse.ArgumentParser(
         description="KinOpt: fit the kinase weights (alpha) and kinase-site weights (beta) to phosphosite time series. "
                     "Defaults come from config.toml."
@@ -172,6 +176,8 @@ def parse_args_namespace(argv=None):
     )
 
     args = parser.parse_args(argv)
+    if config_missing is not None:
+        parser.error(f"{config_missing} Or pass --config PATH.")
     # argparse does not check defaults against `choices`, so check the value from config.toml here.
     if args.method not in METHODS and args.method not in METHOD_ALIASES:
         parser.error(f"method {args.method!r} (config.toml) is not supported; choose from {', '.join(METHODS)}")

@@ -79,3 +79,19 @@ def test_clean_leaves_environments_and_git_alone(tmp_path, monkeypatch):
     assert (tmp_path / ".git/objects/__pycache__").exists()
     assert (tmp_path / ".venv/x/dist").exists()
     assert not (tmp_path / "kinopt/__pycache__").exists()
+
+
+def test_kinopt_local_without_a_config_toml(tmp_path):
+    import shutil
+    # a copy of the package without config.toml, run from an empty folder
+    for name in ("kinopt", "config", "processing", "config_loader.py"):
+        src = ROOT / name
+        (shutil.copytree if src.is_dir() else shutil.copy2)(src, tmp_path / "code" / name)
+    work = tmp_path / "work"
+    work.mkdir()
+    env = {**os.environ, "PYTHONPATH": str(tmp_path / "code")}
+    help_ = subprocess.run([sys.executable, "-m", "kinopt.local", "--help"], cwd=work, env=env, capture_output=True,
+                           text=True)
+    assert help_.returncode == 0 and "--config" in help_.stdout, help_.stderr[-2000:]
+    run = subprocess.run([sys.executable, "-m", "kinopt.local"], cwd=work, env=env, capture_output=True, text=True)
+    assert run.returncode == 2 and "Traceback" not in run.stderr and "--config" in run.stderr, run.stderr[-2000:]
