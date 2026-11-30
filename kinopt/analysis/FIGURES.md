@@ -6,7 +6,7 @@ data.
 All functions are in `kinopt.analysis` and return tidy `pandas.DataFrame`s; nothing is drawn.
 
 Common arguments: `alpha` ("Alpha Values"), `beta` ("Beta Values"), `series` (input1, or the Observed sheet to
-reproduce the script), `observed` ("Observed"), `time_points` (default: KinOpt's 14-point grid). Column renames from
+reproduce the script), `observed` ("Observed"), `time_points` (the run's, from its configuration). Column renames from
 the legacy tables: `Gene` → `protein`, `Psite` → `psite`, `Kinase`/`KnockedKinase` → `kinase`,
 `dominant_overall_share` → `fragility`, `dominant_overall` → `dominant_kinase`.
 

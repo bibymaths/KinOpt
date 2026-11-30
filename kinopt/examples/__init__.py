@@ -9,26 +9,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-_CONFIG = """# KinOpt example project (written by `kinopt example`). Every setting not given here has its default.
-[paths]
-data_dir    = "data"
-results_dir = "results"
-
-[kinopt]
-input1   = "input1.csv"
-input2   = "input2.csv"
-out_file = "kinopt_results.xlsx"
-n_starts = {n_starts}
-jitter_scale = 0.10
-start_seed = 20260115
-prediction_transform = "none"
-
-[kinopt.modes.local]
-method = "scipy-slsqp"
-loss_type = "weighted"
-lower_bound = -4
-upper_bound = 4
-"""
 
 
 #: Synthetic proteins: kinases ZK, AK, MK and substrates SUB1-SUB3. Psite None is a protein row.
@@ -91,5 +71,9 @@ def write_example(folder, n_starts: int = 4) -> Path:
     if existing:
         raise FileExistsError(f"{folder} already contains {', '.join(existing)}")
     example_inputs(folder / "data")
-    (folder / "config.toml").write_text(_CONFIG.format(n_starts=int(n_starts)))
+    from importlib import resources
+    template = resources.files("kinopt.examples").joinpath("config.toml").read_text()
+    if "\nn_starts = 4\n" not in template:
+        raise RuntimeError("the example config.toml template has no line 'n_starts = 4'")
+    (folder / "config.toml").write_text(template.replace("\nn_starts = 4\n", f"\nn_starts = {int(n_starts)}\n"))
     return folder / "config.toml"

@@ -107,9 +107,11 @@ class Session:
         workdir (str | Path): The working folder; created if missing. Nothing is written outside it.
         max_upload_bytes (int): Largest accepted upload.
         token (str | None): Session token; a random one by default.
+        config (str | Path | None): config.toml whose settings pre-fill the configuration step (its paths are not
+            used). Without one, the time points must be entered (KinOpt has no default time grid).
     """
 
-    def __init__(self, workdir, max_upload_bytes=DEFAULT_MAX_UPLOAD_BYTES, token=None):
+    def __init__(self, workdir, max_upload_bytes=DEFAULT_MAX_UPLOAD_BYTES, token=None, config=None):
         self.workdir = Path(workdir).expanduser().resolve()
         self.workdir.mkdir(parents=True, exist_ok=True)
         self.max_upload_bytes = int(max_upload_bytes)
@@ -117,6 +119,12 @@ class Session:
         self._runs: dict[str, _Run] = {}
         self._lock = threading.Lock()
         self._ctx = mp.get_context("spawn")
+        self.config = None if config is None else Path(config).expanduser().resolve()
+        self._config_values = {}
+        if self.config is not None:
+            from kinopt import api
+            values = api.load_config(self.config).to_dict()
+            self._config_values = {k: v for k, v in values.items() if k not in LOCKED_SETTINGS}
 
     # ------------------------------------------------------------------------------------------ paths
 
@@ -183,12 +191,18 @@ class Session:
     # -------------------------------------------------------------------------------------- settings
 
     def defaults(self) -> dict:
-        """Default settings (those of ``kinopt.api.RunConfig``), grouped into basic and advanced."""
+        """Default settings, grouped into basic and advanced: those of the session's config.toml, else those of
+        ``kinopt.api.RunConfig`` (``time_points`` None: it has no default)."""
         from kinopt.api import RunConfig
         fields = [f for f in dataclasses.fields(RunConfig) if f.name not in LOCKED_SETTINGS]
         values = {}
         for f in fields:
-            values[f.name] = f.default_factory() if f.default_factory is not dataclasses.MISSING else f.default
+            if f.name in self._config_values:
+                values[f.name] = self._config_values[f.name]
+            elif f.default_factory is not dataclasses.MISSING:
+                values[f.name] = f.default_factory()
+            else:
+                values[f.name] = None if f.default is dataclasses.MISSING else f.default
         from kinopt.local.opt.methods import METHODS
         choices = dict(CHOICES, method=list(METHODS))
         return {"values": values, "basic": BASIC_SETTINGS,
@@ -211,8 +225,12 @@ class Session:
         if unknown:
             raise ValueError(f"unknown settings: {', '.join(sorted(unknown))}")
         run_id = run_id or "check"
+        values = {**self._config_values, **settings}
+        if values.get("time_points") in (None, []):
+            raise ValueError("time_points are required: the time of input1's columns x1, x2, ... in minutes (start "
+                             "kinopt-app with --config config.toml, or enter them under Advanced options)")
         return RunConfig(input1=self.resolve(input1), input2=self.resolve(input2),
-                         results_dir=self.resolve(f"runs/{run_id}"), **settings)
+                         results_dir=self.resolve(f"runs/{run_id}"), **values)
 
     # ------------------------------------------------------------------------------------------- runs
 

@@ -25,7 +25,6 @@ import numpy as np
 import pandas as pd
 
 from kinopt import __version__
-from kinopt.local.config.constants import DEFAULT_TIME_POINTS
 from kinopt.local.objfn.minfn import PREDICTION_TRANSFORMS
 from kinopt.local.opt.methods import METHOD_ALIASES, METHODS
 
@@ -43,7 +42,8 @@ _PATH_FIELDS = ("input1", "input2", "results_dir", "copy_to_ode_data_dir")
 
 @dataclass
 class RunConfig:
-    """Every setting of a KinOpt run. Defaults are those of the shipped config.toml.
+    """Every setting of a KinOpt run. Defaults are those of the shipped config.toml, except ``time_points``,
+    which has no default.
 
     Attributes:
         input1 (Path): Time series CSV (``GeneID, Psite, x1..x14``).
@@ -64,7 +64,8 @@ class RunConfig:
         segment_points (list[int]): Segments for ``segmented`` scaling.
         prediction_transform (str): ``none`` (default from 0.11.0), ``clip`` (the default up to 0.10.0) or
             ``softplus``; applied in the objective and in Estimated. Negative predictions are flagged per site.
-        time_points (list[float]): Time grid in minutes (plots, reports, bundle).
+        time_points (list[float]): Time of input1's columns x1, x2, ... in minutes (plots, reports, bundle).
+            Required: it comes from the configuration (``[kinopt] time_points``); there is no default time grid.
         out_file (str): Name of the results workbook.
         n_jobs (int): Parallel workers of the multistart (-1: all cores).
         init_strategy (str): Multistart starting points: ``hybrid``, ``jitter`` or ``uniform``.
@@ -78,6 +79,7 @@ class RunConfig:
     input1: Path
     input2: Path
     results_dir: Path
+    time_points: list
     method: str = "scipy-slsqp"
     n_starts: int = 64
     jitter_scale: float = 0.10
@@ -91,7 +93,6 @@ class RunConfig:
     split_point: int = 9
     segment_points: list = field(default_factory=lambda: [0, 3, 6, 9, 14])
     prediction_transform: str = "none"
-    time_points: list = field(default_factory=lambda: list(DEFAULT_TIME_POINTS))
     out_file: str = "kinopt_results.xlsx"
     n_jobs: int = -1
     init_strategy: str = "hybrid"
@@ -179,6 +180,9 @@ def load_config(path=None, **overrides) -> RunConfig:
     if unknown:
         raise TypeError(f"Unknown settings: {', '.join(sorted(unknown))}")
     values.update(overrides)
+    if values.get("time_points") is None:
+        raise ValueError(f"{path} has no [kinopt] time_points: list the time points of input1's columns x1, x2, ... "
+                         "(in minutes)")
     return RunConfig(**values)
 
 

@@ -164,6 +164,8 @@ async function validate() {
 
 // ---------------------------------------------------------------------------------------- configuration
 
+const LISTS = new Set(['time_points', 'segment_points']);
+
 function field(name) {
   const d = state.defaults;
   const value = state.settings[name];
@@ -174,8 +176,9 @@ function field(name) {
   } else if (typeof value === 'boolean') {
     input = el('select', { name }, el('option', { value: 'true', selected: value }, 'yes'),
       el('option', { value: 'false', selected: !value }, 'no'));
-  } else if (Array.isArray(value)) {
-    input = el('input', { name, type: 'text', value: value.join(', ') });
+  } else if (LISTS.has(name) || Array.isArray(value)) {
+    input = el('input', { name, type: 'text', value: (value || []).join(', '),
+      placeholder: name === 'time_points' ? 'required: minutes of x1, x2, … (e.g. 0, 0.5, 1, …)' : '' });
   } else {
     input = el('input', { name, type: 'number', value, step: Number.isInteger(value) ? '1' : 'any' });
   }
@@ -188,7 +191,10 @@ function readField(name, input) {
   const def = state.defaults.values[name];
   const raw = input.value;
   if (typeof def === 'boolean') state.settings[name] = raw === 'true';
-  else if (Array.isArray(def)) state.settings[name] = raw.split(',').map((x) => Number(x.trim())).filter((x) => !Number.isNaN(x));
+  else if (LISTS.has(name) || Array.isArray(def)) {
+    state.settings[name] = raw.split(',').map((x) => x.trim()).filter((x) => x !== '').map(Number)
+      .filter((x) => !Number.isNaN(x));
+  }
   else if (typeof def === 'number') state.settings[name] = Number(raw);
   else state.settings[name] = raw;
   if (name === 'method') renderConfig();

@@ -119,7 +119,7 @@ def test_gui_backend_and_cli_give_identical_results(tmp_path, capfd):
                  "--no-report"]) == 0
     cli = pd.read_excel(proj / "results" / "kinopt_results.xlsx", sheet_name=None)
 
-    session = Session(tmp_path / "gui", max_upload_bytes=1 << 20)
+    session = Session(tmp_path / "gui", max_upload_bytes=1 << 20, config=proj / "config.toml")
     session.save_upload("input1", "input1.csv", INPUT1.encode())
     session.save_upload("input2", "input2.csv", INPUT2.encode())
     assert session.validate("inputs/input1.csv", "inputs/input2.csv")["ok"]
@@ -146,7 +146,7 @@ def test_gui_backend_and_cli_give_identical_results(tmp_path, capfd):
 
 
 def test_a_run_can_be_cancelled(tmp_path):
-    session = Session(tmp_path / "gui", max_upload_bytes=1 << 20)
+    session = Session(tmp_path / "gui", max_upload_bytes=1 << 20, config=_SAMPLE / "config.toml")
     session.save_upload("input1", "input1.csv", INPUT1.encode())
     session.save_upload("input2", "input2.csv", INPUT2.encode())
     run_id = session.start_run({"n_starts": 400, "n_jobs": 1, "plots": False, "fit_analysis": False,
