@@ -43,6 +43,8 @@ pip install kinopt
 kinopt-local                   # or: python -m kinopt.local
 ```
 
+For exact reproduction of published results use pixi.lock; pip install gives compatible versions.
+
 Run it from a project folder that contains a `config.toml` (copy the
 [template from the repository](https://github.com/bibymaths/KinOpt/blob/main/config.toml)); KinOpt also takes its
 input and output folders from there. From a clone of the repository, with [Pixi](https://pixi.sh):
