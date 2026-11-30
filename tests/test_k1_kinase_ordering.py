@@ -144,13 +144,13 @@ def test_written_estimated_sheet_reproduces_with_own_beta(tmp_path, monkeypatch)
         m.total_alpha, m.kinase_beta_starts, m.kinase_beta_counts, m.K_data, m.K_indices, m.K_indptr)
 
     out_file = tmp_path / "kinopt_results.xlsx"
-    monkeypatch.setattr(sheetutils, "OUT_FILE", out_file)
     for name in ("plot_fits_for_gene", "plot_cumulative_residuals", "plot_autocorrelation_residuals",
                  "plot_histogram_residuals", "plot_qqplot_residuals"):
         monkeypatch.setattr(sheetutils, name, lambda *a, **k: None)
     result = SimpleNamespace(success=True, message="synthetic", nit=0, nfev=0, fun=0.0)
     sheetutils.output_results(m.P_initial, m.P_array, P_est, residuals, alpha_values, beta_values,
-                              result, mse, rmse, mae, mape, r2)
+                              result, mse, rmse, mae, mape, r2,
+                              out_file=out_file)
 
     sheets = pd.read_excel(out_file, sheet_name=None)
     alpha, beta = sheets["Alpha Values"], sheets["Beta Values"]

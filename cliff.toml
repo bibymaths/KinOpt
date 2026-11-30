@@ -35,6 +35,8 @@ body = """
 """
 trim = true
 footer = ""
+# trim removes each release's trailing blank line; put one back between releases
+postprocessors = [{ pattern = '^(## \d)', replace = "\n${1}" }]
 
 [git]
 conventional_commits = true

@@ -14,6 +14,11 @@ Run these notebooks from the repository root. They use the Pixi environment decl
 8. `07_fit_metrics_and_diagnostics.ipynb` - fit metrics and residual plots.
 9. `08_kkt_and_feasibility_analysis.ipynb` - feasibility and KKT-style diagnostics.
 10. `09_end_to_end_reproducible_pipeline.ipynb` - compact end-to-end workflow.
+11. `10_library_api_and_run_bundle.ipynb` - the library API (`kinopt.api`), the run bundle and the network readout,
+    on the synthetic example (`kinopt.examples`).
+
+The documentation site renders every notebook as a tutorial page: `pixi run -e docs docs-build` executes them in a
+temporary copy of the repository (`tools/build_tutorials.py`) and fails if a cell raises.
 
 ## Running
 

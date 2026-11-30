@@ -25,8 +25,10 @@ An unknown `loss_type` is rejected on the command line; in code it falls back to
 
 The `Summary` sheet of `kinopt_results.xlsx` reports the solver status, iterations and function evaluations, the
 objective value, and MSE, RMSE, MAE, MAPE and R² of the clipped prediction against the observed series (unweighted,
-over all sites and time points). The row labelled "SSE" holds the objective value of the configured loss, not a sum
-of squared errors ([issue #5](https://github.com/bibymaths/KinOpt/issues/5)).
+over all sites and time points). The row `Objective (<loss_type>)` (e.g. "Objective (weighted)") holds the
+objective value of the configured loss; the row "SSE" holds the unweighted sum of squared residuals over all sites
+and time points (until 0.10.0 the "SSE" row held the objective value,
+[issue #5](https://github.com/bibymaths/KinOpt/issues/5)).
 
 ---
 
@@ -45,8 +47,8 @@ and no sensitivities.
 
 ---
 
-## Curve Similarity Script
+## Curve Similarity
 
-The repository also includes `scripts/curve_similarity.py` as a stand-alone helper for comparing observed and estimated
-curves from KinOpt output files. It is not part of the importable project-level package set documented in the API
-reference.
+`kinopt similarity <results_dir>` (library: `kinopt.analysis.curve_similarity`) writes the discrete Fréchet distance
+between the observed and estimated series of every site; the run bundle carries the same numbers in the table
+`curve_similarity`.

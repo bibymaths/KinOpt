@@ -90,8 +90,8 @@ PYTHONPATH=. python -m kinopt.local [--method scipy-slsqp] [--copy_to_ode_data_d
 | `report.html` | Report of all plots and tables |
 | `logs/` | Run log |
 
-`Estimated` holds the prediction clipped at 0. The `Summary` row labelled "SSE" holds the objective value of the
-configured loss, not a sum of squares ([issue #5](https://github.com/bibymaths/KinOpt/issues/5)). The workbook is
+`Estimated` holds the prediction clipped at 0. The `Summary` sheet has the objective of the configured loss in the row "Objective (<loss_type>)" and the
+unweighted sum of squared residuals in the row "SSE". The workbook is
 copied into `paths.ode_data_dir` only with `--copy_to_ode_data_dir`.
 
 ---

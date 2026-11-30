@@ -19,12 +19,12 @@ import seaborn as sns
 from sklearn.manifold import TSNE
 from sklearn.decomposition import PCA
 from sklearn.preprocessing import StandardScaler
-from kinopt.local.config.constants import OUT_DIR
+from kinopt.local.config import constants
 
 matplotlib.use('Agg')
 
 
-def goodnessoffit(estimated, observed):
+def goodnessoffit(estimated, observed, out_dir=None):
     """Plot fitted against observed values and the per-gene Kullback-Leibler divergence.
 
     Merges the two tables on gene and phosphosite and saves two figures in `OUT_DIR`:
@@ -38,7 +38,9 @@ def goodnessoffit(estimated, observed):
     Args:
         estimated (DataFrame): 'Estimated' sheet with columns 'Gene', 'Psite' and 'x1' to 'x14'.
         observed (DataFrame): 'Observed' sheet with columns 'GeneID', 'Psite' and 'x1' to 'x14'.
+        out_dir (str | Path | None): Folder for the output files; defaults to ``OUT_DIR`` from config.toml.
     """
+    out_dir = constants.OUT_DIR if out_dir is None else out_dir
     merged_data = estimated.rename(columns={"Gene": "GeneID"}).merge(observed, on=['GeneID', 'Psite'],
                                                                      suffixes=('_est', '_obs'))
     merged_data['Observed_Mean'] = merged_data.loc[:, 'x1_obs':'x14_obs'].mean(axis=1)
@@ -125,7 +127,7 @@ def goodnessoffit(estimated, observed):
     # plt.legend(loc='best', fontsize='small', ncol=2)
     plt.grid(True, alpha=0.1)
     plt.tight_layout()
-    plt.savefig(f"{OUT_DIR}/Goodness_of_Fit.png", dpi=300)
+    plt.savefig(f"{out_dir}/Goodness_of_Fit.png", dpi=300)
     plt.close()
 
     # KL divergence: scale each site's series to sum to 1; entropy(p, q) gives KL(p || q).
@@ -150,7 +152,7 @@ def goodnessoffit(estimated, observed):
     plt.title('')
     plt.legend()
     plt.tight_layout()
-    plt.savefig(f'{OUT_DIR}/kld.png', dpi=300)
+    plt.savefig(f'{out_dir}/kld.png', dpi=300)
     plt.close()
 
 
@@ -243,7 +245,7 @@ def perform_pca(df):
     return result_df.sort_values(by=['Gene_Psite', 'Type'])
 
 
-def plot_pca(result_df_sorted, y_axis_column):
+def plot_pca(result_df_sorted, y_axis_column, out_dir=None):
     """Save one scatter plot of PCA or t-SNE values per 'Gene_Psite' group.
 
     α points use an upward triangle and β points a downward triangle. Each point is labelled with up to three
@@ -253,8 +255,10 @@ def plot_pca(result_df_sorted, y_axis_column):
     Args:
         result_df_sorted (DataFrame): Output of `perform_pca` or `perform_tsne`.
         y_axis_column (str): Column to plot on the y axis, 'PCA' or 'tSNE'.
+        out_dir (str | Path | None): Folder for the output files; defaults to ``OUT_DIR`` from config.toml.
     """
 
+    out_dir = constants.OUT_DIR if out_dir is None else out_dir
     for gene_psite, group in result_df_sorted.groupby('Gene_Psite'):
         plt.figure(figsize=(8, 8))
         alpha_marker = '^'
@@ -281,7 +285,7 @@ def plot_pca(result_df_sorted, y_axis_column):
         plt.legend(title='Type', fontsize=8)
         plt.grid(alpha=0.3)
         plt.tight_layout()
-        plt.savefig(f'{OUT_DIR}/{y_axis_column}_{gene_psite}.png', format='png', dpi=300)
+        plt.savefig(f'{out_dir}/{y_axis_column}_{gene_psite}.png', format='png', dpi=300)
         plt.close()
 
 
@@ -312,7 +316,7 @@ def perform_tsne(scaled_data, df):
     return tsne_result_df.sort_values(by=['Gene_Psite', 'Type'])
 
 
-def additional_plots(df, scaled_data, alpha_values, beta_values, residuals_df):
+def additional_plots(df, scaled_data, alpha_values, beta_values, residuals_df, out_dir=None):
     """Save distribution plots of α and β and summary plots of the residuals.
 
     Writes these files to `OUT_DIR`:
@@ -334,7 +338,9 @@ def additional_plots(df, scaled_data, alpha_values, beta_values, residuals_df):
         alpha_values (DataFrame): 'Alpha Values' sheet with columns 'Gene' and 'Alpha'.
         beta_values (DataFrame): 'Beta Values' sheet with columns 'Kinase' and 'Beta'.
         residuals_df (DataFrame): 'Residuals' sheet with column 'Gene' and time-point columns 'x1' to 'x14'.
+        out_dir (str | Path | None): Folder for the output files; defaults to ``OUT_DIR`` from config.toml.
     """
+    out_dir = constants.OUT_DIR if out_dir is None else out_dir
     alpha_df = df[df['Parameter'].str.startswith('α')]
     beta_df = df[df['Parameter'].str.startswith('β')]
 
@@ -346,7 +352,7 @@ def additional_plots(df, scaled_data, alpha_values, beta_values, residuals_df):
     plt.ylabel('Density')
     plt.legend()
     plt.tight_layout()
-    plt.savefig(f'{OUT_DIR}/distribution_parameters.png', format='png', dpi=300)
+    plt.savefig(f'{out_dir}/distribution_parameters.png', format='png', dpi=300)
     plt.close()
 
     # Box plot grouped by the first character of the label (α or β).
@@ -359,7 +365,7 @@ def additional_plots(df, scaled_data, alpha_values, beta_values, residuals_df):
     plt.title('')
     plt.ylabel('Value')
     plt.tight_layout()
-    plt.savefig(f'{OUT_DIR}/boxplot_parameters.png', format='png', dpi=300)
+    plt.savefig(f'{out_dir}/boxplot_parameters.png', format='png', dpi=300)
     plt.close()
 
     plt.figure(figsize=(8, 8))
@@ -370,7 +376,7 @@ def additional_plots(df, scaled_data, alpha_values, beta_values, residuals_df):
     plt.ylabel('CDF')
     plt.legend()
     plt.tight_layout()
-    plt.savefig(f'{OUT_DIR}/cdf_parameters.png', format='png', dpi=300)
+    plt.savefig(f'{out_dir}/cdf_parameters.png', format='png', dpi=300)
     plt.close()
 
     alpha_data = alpha_values[['Gene', 'Alpha']].rename(columns={'Gene': 'Group', 'Alpha': 'Value'})
@@ -387,7 +393,7 @@ def additional_plots(df, scaled_data, alpha_values, beta_values, residuals_df):
     plt.xlabel("Estimated Values")
     plt.legend()
     plt.tight_layout()
-    plt.savefig(f'{OUT_DIR}/violin_parameters.png', format='png', dpi=300)
+    plt.savefig(f'{out_dir}/violin_parameters.png', format='png', dpi=300)
     plt.close()
 
     # Rename time-point columns x1..x14 to '1'..'14'; this modifies the caller's DataFrame.
@@ -410,7 +416,7 @@ def additional_plots(df, scaled_data, alpha_values, beta_values, residuals_df):
     plt.xlabel("Time")
     plt.ylabel("Group")
     plt.tight_layout()
-    plt.savefig(f'{OUT_DIR}/time_residuals.png', format='png', dpi=300)
+    plt.savefig(f'{out_dir}/time_residuals.png', format='png', dpi=300)
     plt.close()
 
     # Variance of residuals across genes, per time point.
@@ -433,7 +439,7 @@ def additional_plots(df, scaled_data, alpha_values, beta_values, residuals_df):
                  ha='center', va='bottom', fontsize=8, color='black')
 
     plt.tight_layout()
-    plt.savefig(f'{OUT_DIR}/variance_residuals.png', format='png', dpi=300)
+    plt.savefig(f'{out_dir}/variance_residuals.png', format='png', dpi=300)
     plt.close()
 
     # Mean absolute residual across genes, per time point.
@@ -456,7 +462,7 @@ def additional_plots(df, scaled_data, alpha_values, beta_values, residuals_df):
     plt.ylabel("MAE")
     plt.grid(True)
     plt.tight_layout()
-    plt.savefig(f'{OUT_DIR}/error_trends.png', format='png', dpi=300)
+    plt.savefig(f'{out_dir}/error_trends.png', format='png', dpi=300)
     plt.close()
 
     # Signed residuals summed over time points, per gene.
@@ -491,7 +497,7 @@ def additional_plots(df, scaled_data, alpha_values, beta_values, residuals_df):
     plt.title("")
     plt.ylabel("Cumulative Residuals")
     plt.tight_layout()
-    plt.savefig(f'{OUT_DIR}/residual_profiles.png', format='png', dpi=300)
+    plt.savefig(f'{out_dir}/residual_profiles.png', format='png', dpi=300)
     plt.close()
 
 

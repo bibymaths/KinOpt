@@ -1,0 +1,1185 @@
+{
+  "bundle_schema": "1.0",
+  "status": "STABLE",
+  "producer": "kinopt",
+  "tables": {
+    "edge_weights": {
+      "core": true,
+      "description": "Fitted kinase weights α: one row per (site, kinase) edge. α ∈ [0, 1] and Σ_k α = 1 per site.",
+      "columns": [
+        {
+          "name": "protein",
+          "dtype": "string",
+          "nullable": false,
+          "description": "protein of the phosphosite (input2 GeneID)"
+        },
+        {
+          "name": "psite",
+          "dtype": "string",
+          "nullable": true,
+          "description": "phosphosite (input2 Psite)"
+        },
+        {
+          "name": "kinase",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "alpha",
+          "dtype": "float64",
+          "nullable": false,
+          "description": "α of the edge"
+        }
+      ]
+    },
+    "regulator_weights": {
+      "core": true,
+      "description": "Fitted kinase-component weights β: one row per input1 row of each kinase (component null = the protein row). Σ β = 1 per kinase.",
+      "columns": [
+        {
+          "name": "kinase",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "component",
+          "dtype": "string",
+          "nullable": true,
+          "description": "phosphosite of the kinase; null = protein row"
+        },
+        {
+          "name": "beta",
+          "dtype": "float64",
+          "nullable": false
+        },
+        {
+          "name": "lower",
+          "dtype": "float64",
+          "nullable": false,
+          "description": "lower bound of β"
+        },
+        {
+          "name": "upper",
+          "dtype": "float64",
+          "nullable": false,
+          "description": "upper bound of β"
+        }
+      ]
+    },
+    "observed": {
+      "core": true,
+      "description": "Observed site series (the input1 rows of the input2 sites, as fitted), tidy.",
+      "columns": [
+        {
+          "name": "entity",
+          "dtype": "string",
+          "nullable": false,
+          "description": "protein"
+        },
+        {
+          "name": "site",
+          "dtype": "string",
+          "nullable": true,
+          "description": "phosphosite"
+        },
+        {
+          "name": "time",
+          "dtype": "float64",
+          "nullable": false,
+          "unit": "min"
+        },
+        {
+          "name": "value",
+          "dtype": "float64",
+          "nullable": true
+        }
+      ]
+    },
+    "estimated": {
+      "core": true,
+      "description": "Estimated site series of the selected start (prediction with the run's prediction_transform), tidy.",
+      "columns": [
+        {
+          "name": "entity",
+          "dtype": "string",
+          "nullable": false,
+          "description": "protein"
+        },
+        {
+          "name": "site",
+          "dtype": "string",
+          "nullable": true,
+          "description": "phosphosite"
+        },
+        {
+          "name": "time",
+          "dtype": "float64",
+          "nullable": false,
+          "unit": "min"
+        },
+        {
+          "name": "value",
+          "dtype": "float64",
+          "nullable": true
+        }
+      ]
+    },
+    "multistart": {
+      "core": true,
+      "description": "One row per start of the multistart.",
+      "columns": [
+        {
+          "name": "start",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "seed",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "objective",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "success",
+          "dtype": "bool",
+          "nullable": false,
+          "description": "the solver converged"
+        },
+        {
+          "name": "residual",
+          "dtype": "float64",
+          "nullable": true,
+          "description": "largest |Σα−1|, |Σβ−1| or bound violation"
+        },
+        {
+          "name": "accepted",
+          "dtype": "bool",
+          "nullable": false,
+          "description": "success and residual <= 1e-10"
+        },
+        {
+          "name": "selected",
+          "dtype": "bool",
+          "nullable": false,
+          "description": "the start written to the workbook"
+        }
+      ]
+    },
+    "metrics": {
+      "core": true,
+      "description": "The workbook's Summary sheet: one row per metric (numeric value or text).",
+      "columns": [
+        {
+          "name": "metric",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "value",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "text",
+          "dtype": "string",
+          "nullable": true
+        }
+      ]
+    },
+    "multistart_parameters": {
+      "core": false,
+      "description": "Every start's α and β (long format).",
+      "columns": [
+        {
+          "name": "start",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "parameter",
+          "dtype": "string",
+          "nullable": false,
+          "description": "alpha or beta"
+        },
+        {
+          "name": "protein",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "psite",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "kinase",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "component",
+          "dtype": "string",
+          "nullable": true,
+          "description": "β component; null for α and for a kinase's protein row"
+        },
+        {
+          "name": "value",
+          "dtype": "float64",
+          "nullable": false
+        }
+      ]
+    },
+    "convergence": {
+      "core": false,
+      "description": "Convergence of each start (from the multistart summary).",
+      "columns": [
+        {
+          "name": "start",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "rank",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "objective",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "delta_from_best",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "success",
+          "dtype": "bool",
+          "nullable": false
+        },
+        {
+          "name": "constr_violation",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "runtime_s",
+          "dtype": "float64",
+          "nullable": true,
+          "unit": "s"
+        },
+        {
+          "name": "param_l2_norm",
+          "dtype": "float64",
+          "nullable": true
+        }
+      ]
+    },
+    "constraint_checks": {
+      "core": false,
+      "description": "Constraint check of the selected start: |Σα−1| per site, |Σβ−1| per kinase, and bound violations.",
+      "columns": [
+        {
+          "name": "check",
+          "dtype": "string",
+          "nullable": false,
+          "description": "alpha_sum, beta_sum, alpha_bound, beta_bound"
+        },
+        {
+          "name": "label",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "residual",
+          "dtype": "float64",
+          "nullable": false
+        },
+        {
+          "name": "tolerance",
+          "dtype": "float64",
+          "nullable": false
+        },
+        {
+          "name": "passed",
+          "dtype": "bool",
+          "nullable": false
+        }
+      ]
+    },
+    "kkt_conditions": {
+      "core": false,
+      "description": "KKT diagnostics of the selected start: one row per condition (stationarity, primal feasibility, dual feasibility, complementary slackness).",
+      "columns": [
+        {
+          "name": "condition",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "residual",
+          "dtype": "float64",
+          "nullable": false
+        },
+        {
+          "name": "tolerance",
+          "dtype": "float64",
+          "nullable": false
+        },
+        {
+          "name": "passed",
+          "dtype": "bool",
+          "nullable": false
+        },
+        {
+          "name": "source",
+          "dtype": "string",
+          "nullable": true,
+          "description": "multipliers from the solver or estimated"
+        }
+      ]
+    },
+    "kkt_multipliers": {
+      "core": false,
+      "description": "Lagrange multipliers: equality (one per sum-to-one constraint) and active lower/upper bounds.",
+      "columns": [
+        {
+          "name": "kind",
+          "dtype": "string",
+          "nullable": false,
+          "description": "equality, lower or upper"
+        },
+        {
+          "name": "index",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "label",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "value",
+          "dtype": "float64",
+          "nullable": false
+        }
+      ]
+    },
+    "reconstruction": {
+      "core": false,
+      "description": "Check that Estimated is reproduced from input1, α, β and the prediction transform (each kinase's own series).",
+      "columns": [
+        {
+          "name": "protein",
+          "dtype": "string",
+          "nullable": false,
+          "description": "protein of the phosphosite (input2 GeneID)"
+        },
+        {
+          "name": "psite",
+          "dtype": "string",
+          "nullable": true,
+          "description": "phosphosite (input2 Psite)"
+        },
+        {
+          "name": "max_abs_error",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "tolerance",
+          "dtype": "float64",
+          "nullable": false
+        },
+        {
+          "name": "reproduced",
+          "dtype": "bool",
+          "nullable": false
+        }
+      ]
+    },
+    "kinase_activity": {
+      "core": false,
+      "description": "Kinase activity a_k(t) = Σ_j β_kj X_kj(t).",
+      "columns": [
+        {
+          "name": "kinase",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "time",
+          "dtype": "float64",
+          "nullable": false,
+          "unit": "min"
+        },
+        {
+          "name": "activity",
+          "dtype": "float64",
+          "nullable": true
+        }
+      ]
+    },
+    "kinase_activity_summary": {
+      "core": false,
+      "description": "Per kinase: β sites, β at bounds, top component, |AUC| and peak of the activity.",
+      "columns": [
+        {
+          "name": "kinase",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "n_beta_sites",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "n_beta_at_bound",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "frac_beta_at_bound",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "n_sites_missing",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "top_kinase_site",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "top_kinase_site_share",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "latent_auc_abs",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "latent_peak_abs",
+          "dtype": "float64",
+          "nullable": true
+        }
+      ]
+    },
+    "kinase_site_detail": {
+      "core": false,
+      "description": "Per kinase component: β, at bound, importance (share of the activity's |AUC|).",
+      "columns": [
+        {
+          "name": "kinase",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "psite",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "beta",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "beta_at_bound",
+          "dtype": "bool",
+          "nullable": true
+        },
+        {
+          "name": "has_timeseries",
+          "dtype": "bool",
+          "nullable": false
+        },
+        {
+          "name": "site_auc_abs",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "importance",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "importance_share",
+          "dtype": "float64",
+          "nullable": true
+        }
+      ]
+    },
+    "contributions": {
+      "core": false,
+      "description": "Contribution α_ik a_k(t) of each kinase to each site.",
+      "columns": [
+        {
+          "name": "protein",
+          "dtype": "string",
+          "nullable": false,
+          "description": "protein of the phosphosite (input2 GeneID)"
+        },
+        {
+          "name": "psite",
+          "dtype": "string",
+          "nullable": true,
+          "description": "phosphosite (input2 Psite)"
+        },
+        {
+          "name": "kinase",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "time",
+          "dtype": "float64",
+          "nullable": false,
+          "unit": "min"
+        },
+        {
+          "name": "contribution",
+          "dtype": "float64",
+          "nullable": true
+        }
+      ]
+    },
+    "knockouts": {
+      "core": false,
+      "description": "In-silico knockouts: one kinase removed from one site (α renormalised over the remaining kinases if renormalize_alpha). delta_auc_abs = baseline − knockout (positive: an activating edge, as in the former app); delta_auc = knockout − baseline.",
+      "columns": [
+        {
+          "name": "protein",
+          "dtype": "string",
+          "nullable": false,
+          "description": "protein of the phosphosite (input2 GeneID)"
+        },
+        {
+          "name": "psite",
+          "dtype": "string",
+          "nullable": true,
+          "description": "phosphosite (input2 Psite)"
+        },
+        {
+          "name": "kinase",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "renormalize_alpha",
+          "dtype": "bool",
+          "nullable": false
+        },
+        {
+          "name": "baseline_auc_abs",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "baseline_peak_abs",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "knockout_auc_abs",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "knockout_peak_abs",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "delta_auc",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "delta_peak",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "delta_auc_abs",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "delta_peak_abs",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "ko_rank_site",
+          "dtype": "float64",
+          "nullable": true
+        }
+      ]
+    },
+    "knockout_matrix": {
+      "core": false,
+      "description": "Kinase × site knockout effect grid (the former heatmap), with display order and selection.",
+      "columns": [
+        {
+          "name": "kinase",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "protein",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "psite",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "kinase_order",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "target_order",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "metric",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "effect",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "selected",
+          "dtype": "bool",
+          "nullable": false
+        }
+      ]
+    },
+    "target_dominance": {
+      "core": false,
+      "description": "Dominant kinase per site and time window (overall, early, mid, late) and its share.",
+      "columns": [
+        {
+          "name": "protein",
+          "dtype": "string",
+          "nullable": false,
+          "description": "protein of the phosphosite (input2 GeneID)"
+        },
+        {
+          "name": "psite",
+          "dtype": "string",
+          "nullable": true,
+          "description": "phosphosite (input2 Psite)"
+        },
+        {
+          "name": "window",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "dominant_kinase",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "share",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "n_kinases",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "n_missing_kinases",
+          "dtype": "int64",
+          "nullable": false
+        }
+      ]
+    },
+    "target_fragility": {
+      "core": false,
+      "description": "Per site: dominant kinase, fragility (dominant share), predicted and observed |AUC| and peak.",
+      "columns": [
+        {
+          "name": "protein",
+          "dtype": "string",
+          "nullable": false,
+          "description": "protein of the phosphosite (input2 GeneID)"
+        },
+        {
+          "name": "psite",
+          "dtype": "string",
+          "nullable": true,
+          "description": "phosphosite (input2 Psite)"
+        },
+        {
+          "name": "n_kinases",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "n_missing_kinases",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "dominant_kinase",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "fragility",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "pred_auc_abs",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "pred_peak_abs",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "obs_auc_abs",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "obs_peak_abs",
+          "dtype": "float64",
+          "nullable": true
+        }
+      ]
+    },
+    "observed_vs_reconstructed": {
+      "core": false,
+      "description": "Observed vs reconstructed |AUC| per site, with the band and the labelled points of the former figure.",
+      "columns": [
+        {
+          "name": "protein",
+          "dtype": "string",
+          "nullable": false,
+          "description": "protein of the phosphosite (input2 GeneID)"
+        },
+        {
+          "name": "psite",
+          "dtype": "string",
+          "nullable": true,
+          "description": "phosphosite (input2 Psite)"
+        },
+        {
+          "name": "obs_auc_abs",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "pred_auc_abs",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "perp_dist",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "in_band",
+          "dtype": "bool",
+          "nullable": true
+        },
+        {
+          "name": "labelled",
+          "dtype": "bool",
+          "nullable": false
+        },
+        {
+          "name": "band_threshold",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "band_offset",
+          "dtype": "float64",
+          "nullable": true
+        }
+      ]
+    },
+    "edge_load": {
+      "core": false,
+      "description": "Per edge: α and the |AUC| of its contribution, and its rank within the site.",
+      "columns": [
+        {
+          "name": "kinase",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "protein",
+          "dtype": "string",
+          "nullable": false,
+          "description": "protein of the phosphosite (input2 GeneID)"
+        },
+        {
+          "name": "psite",
+          "dtype": "string",
+          "nullable": true,
+          "description": "phosphosite (input2 Psite)"
+        },
+        {
+          "name": "alpha",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "edge_load_auc_abs",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "rank_in_target",
+          "dtype": "float64",
+          "nullable": true
+        }
+      ]
+    },
+    "kinase_load": {
+      "core": false,
+      "description": "Per kinase: number of targets, total load, β at bounds, activity |AUC| and peak.",
+      "columns": [
+        {
+          "name": "kinase",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "n_targets",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "total_load_auc_abs",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "frac_beta_at_bound",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "n_beta_at_bound",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "latent_auc_abs",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "latent_peak_abs",
+          "dtype": "float64",
+          "nullable": true
+        }
+      ]
+    },
+    "bound_pressure": {
+      "core": false,
+      "description": "Per kinase: β components at the lower or upper bound.",
+      "columns": [
+        {
+          "name": "kinase",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "n_beta_sites",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "n_beta_at_bound",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "frac_beta_at_bound",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "n_beta_at_lower",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "n_beta_at_upper",
+          "dtype": "int64",
+          "nullable": false
+        }
+      ]
+    },
+    "network_edges": {
+      "core": false,
+      "description": "Kinase → site network edges with α, knockout effect, sign and drawing weight (the former network views).",
+      "columns": [
+        {
+          "name": "kinase",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "target",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "protein",
+          "dtype": "string",
+          "nullable": false,
+          "description": "protein of the phosphosite (input2 GeneID)"
+        },
+        {
+          "name": "psite",
+          "dtype": "string",
+          "nullable": true,
+          "description": "phosphosite (input2 Psite)"
+        },
+        {
+          "name": "alpha",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "delta_auc_abs",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "sign",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "weight",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "kinase_is_dominant",
+          "dtype": "bool",
+          "nullable": true
+        }
+      ]
+    },
+    "network_nodes": {
+      "core": false,
+      "description": "Network nodes (kinases and sites) with degree.",
+      "columns": [
+        {
+          "name": "node",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "kind",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "protein",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "psite",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "is_dominant",
+          "dtype": "bool",
+          "nullable": true
+        },
+        {
+          "name": "degree",
+          "dtype": "int64",
+          "nullable": false
+        }
+      ]
+    },
+    "control_dag": {
+      "core": false,
+      "description": "Protein → site → kinase control graph from the knockouts (the former EGFR DAG); empty if the protein has no knockout effects.",
+      "columns": [
+        {
+          "name": "source",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "target",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "source_kind",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "target_kind",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "psite",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "kinase",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "weight",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "sign",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "delta_auc_abs",
+          "dtype": "float64",
+          "nullable": true
+        }
+      ]
+    },
+    "curve_similarity": {
+      "core": false,
+      "description": "Discrete Fréchet distance between observed and estimated series per site.",
+      "columns": [
+        {
+          "name": "protein",
+          "dtype": "string",
+          "nullable": false,
+          "description": "protein of the phosphosite (input2 GeneID)"
+        },
+        {
+          "name": "psite",
+          "dtype": "string",
+          "nullable": true,
+          "description": "phosphosite (input2 Psite)"
+        },
+        {
+          "name": "row_index",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "frechet",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "has_nan",
+          "dtype": "bool",
+          "nullable": false
+        },
+        {
+          "name": "frechet_rank",
+          "dtype": "int64",
+          "nullable": true
+        },
+        {
+          "name": "frechet_bucket",
+          "dtype": "string",
+          "nullable": true
+        }
+      ]
+    }
+  },
+  "resim": {
+    "kinase_series": {
+      "description": "The input1 series of every kinase (scaled as in the run): X_kj(t).",
+      "columns": [
+        {
+          "name": "kinase",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "component",
+          "dtype": "string",
+          "nullable": true,
+          "description": "null = protein row"
+        },
+        {
+          "name": "time",
+          "dtype": "float64",
+          "nullable": false,
+          "unit": "min"
+        },
+        {
+          "name": "value",
+          "dtype": "float64",
+          "nullable": true
+        }
+      ]
+    }
+  },
+  "arrays": {
+    "multistart_params": {
+      "description": "Parameter vectors of all starts, shape (start, parameter); parameter order as in edge_weights then regulator_weights.",
+      "dtype": "float64",
+      "axes": [
+        "start",
+        "parameter"
+      ]
+    }
+  },
+  "dtypes": {
+    "string": "UTF-8 string",
+    "int64": "64-bit integer",
+    "float64": "IEEE double",
+    "bool": "boolean"
+  },
+  "rules": [
+    "Tables are Parquet files under tables/<table>.parquet; resim tables under resim/<name>.parquet.",
+    "Arrays are NumPy .npy files under arrays/<name>.npy.",
+    "Null means missing; producers must not write 0 or NaN-as-0 for missing values.",
+    "Unknown extra columns are allowed within a minor version; removing or retyping a column needs a major version.",
+    "Every file of the bundle is listed in manifest.json with its sha256 and size; unlisted files are errors.",
+    "Core tables are always present; any other table may be absent only if listed in manifest.missing."
+  ]
+}

@@ -11,6 +11,13 @@ PhosKinTime-Vis built from **Noto Sans** Bold, Copyright 2022 The Noto Project A
 (https://github.com/notofonts/latin-greek-cyrillic). Noto Sans and PKV Sans are licensed under the SIL Open Font
 License, Version 1.1 (text below). The font file itself is not distributed with KinOpt.
 
+## phoskintime-vis design tokens (kinopt-app)
+
+`kinopt/app/static/app.css` contains the design tokens and base styles of phoskintime-vis (`src/app.css`), and the
+app's layout follows phoskintime-vis's top bar and sidebar. phoskintime-vis is Copyright (c) 2026, BioVisForge,
+licensed under BSD-3-Clause (same terms as KinOpt's [`LICENSE`](LICENSE): redistribution with the copyright notice,
+the conditions and the disclaimer; no endorsement by the copyright holder's name).
+
 ## Documentation site (loaded from a CDN, not distributed)
 
 | Library | Version | License | Used for |
@@ -25,7 +32,7 @@ fonts SIL OFL 1.1, code MIT), under their own licenses as noted in the site file
 ## Python dependencies (installed separately, not distributed)
 
 KinOpt's runtime dependencies are installed by Pixi (`pixi.toml`) or pip (`pyproject.toml`); none is bundled.
-Versions as resolved in `pixi.lock` at release 0.10.0:
+Versions as resolved in `pixi.lock` (0.10.0; PyArrow from 0.11.0):
 
 | Package | Version | License |
 |---|---|---|
@@ -42,6 +49,7 @@ Versions as resolved in `pixi.lock` at release 0.10.0:
 | openpyxl | 3.1.5 | MIT |
 | adjustText | 1.3.0 | MIT |
 | joblib | 1.5.3 | BSD-3-Clause |
+| PyArrow | 24.0.0 | Apache-2.0 (run-bundle tables in Parquet, from 0.11.0) |
 
 The development, documentation and visualization environments in `pixi.toml` add further tools under their own
 licenses.

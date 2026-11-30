@@ -5,6 +5,53 @@ All notable changes to **KinOpt** are documented here. Release notes for users a
 
 This changelog is generated from the Git history with [git-cliff](https://git-cliff.org).
 
+
+## 0.11.0 - 2026-11-30
+
+
+### Added
+
+- **analysis:** Network readouts and curve similarity as library functions
+- **optimality:** KKT diagnostics module (#8)
+- **objfn:** Prediction_transform clip | none | softplus (#4)
+- **api:** Library API and `kinopt` command; prediction_transform setting; KKT in the workbook
+- **bundle:** Run bundles (Parquet, contract 1.0) and `kinopt bundle` / `--check`
+- **cli:** `kinopt readout` and `kinopt similarity` from a results folder
+- **app:** Guided GUI `kinopt-app` (standard-library server, plain HTML/JS/CSS)
+- **examples:** Generated synthetic example and the three use cases, tested
+- **api:** Run(quiet=True); the GUI greys out disabled buttons
+- **cli:** Kinopt run lists the allowed values of --method, --loss-type and --prediction-transform
+
+### Fixed
+
+- **exporter:** Label the objective row; add a true SSE row (#5)
+- **api:** Config.toml without n_starts/jitter_scale keeps 10 and 0.20
+- **app:** Log wraps inside the panel; the working folder shows as <workdir> in the log
+- **optimality:** KKT multipliers by BVLS; the run also reports the estimated-multiplier verdict
+- **optimality:** Dual-feasibility residual never shows as -0
+- **notebooks:** Notebook 08 runs again and computes KKT conditions; new tutorial 10
+
+### Changed
+
+- No configuration read at import; explicit paths for library use
+- Remove scripts/ and app/; maintainer tools move to tools/ (**breaking**)
+- Remove the deprecated alias kinopt.optimality.KKT (**breaking**)
+
+### Performance
+
+- **slsqp:** Evaluate the sum-to-one constraints as one compiled vector function (#6)
+
+### Documentation
+
+- **citation:** KinOpt's Zenodo DOI in CITATION.cff, README and docs
+- Use cases, tutorials from the notebooks, GUI video, command line, run bundle schema
+
+### Build and maintenance
+
+- Current GitHub Actions majors; AGENTS.md without kinopt.evol; name disambiguation
+- Add pyarrow (Parquet tables of the run bundle)
+- **release:** Version 0.11.0 and its release notes
+
 ## 0.10.0 - 2026-11-30
 
 
@@ -114,6 +161,7 @@ This changelog is generated from the Git history with [git-cliff](https://git-cl
 ### Tests
 
 - Run main() on synthetic inputs in the multistart-settings test
+- Compare the SLSQP objective with a relative tolerance
 
 ### Build and maintenance
 
@@ -131,4 +179,5 @@ This changelog is generated from the Git history with [git-cliff](https://git-cl
 - **release:** Regenerate the 0.10.0 changelog
 - **release:** Regenerate the 0.10.0 changelog
 - **pypi:** Dependency bounds at the validated versions
+- **release:** Regenerate the 0.10.0 changelog
 

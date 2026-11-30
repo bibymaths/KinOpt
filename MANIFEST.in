@@ -1,0 +1,5 @@
+# Maintainer tooling stays in the repository only.
+prune tools
+# Input data (unpublished) and run outputs are never packaged.
+prune data
+prune results_*

@@ -28,6 +28,45 @@ PENALTY_WEIGHT = 1e4
 SLSQP_MAXITER = 20000  # as in the SciPy SLSQP backend of phoskintime@6eb04fa
 
 
+#: How the SLSQP path evaluates sum-to-one constraints given as ``SumToOne`` objects: "jit" (one vector function
+#: compiled with ``jax.jit``; bit-identical to evaluating each constraint with JAX) or "numpy" (one NumPy vector
+#: function; faster than per-constraint JAX but not bit-identical: NumPy and XLA sum in different orders).
+SLSQP_CONSTRAINT_EVAL = "jit"
+
+
+def _slsqp_constraints(constraints):
+    """Return the SciPy SLSQP constraints, merging ``SumToOne`` equality constraints into one vector function.
+
+    SLSQP evaluates each constraint dict, and its finite-difference Jacobian, separately; evaluating 63 small JAX
+    expressions one by one dominated the run time. When every equality constraint is a ``SumToOne``, they are
+    replaced by a single vector function, with the same values in the same order, so the optimizer sees the same
+    constraint system. Other constraints are passed through unchanged.
+
+    Args:
+        constraints (list): SciPy-style constraint dicts.
+
+    Returns:
+        list: Constraint dicts for ``scipy.optimize.minimize``.
+    """
+    from kinopt.local.optcon.construct import SumToOne
+    eqs = [c for c in constraints if c.get("type", "eq") == "eq"]
+    if not eqs or not all(isinstance(c.get("fun"), SumToOne) and not c.get("jac") for c in eqs):
+        return constraints
+    slices = [(c["fun"].start, c["fun"].count) for c in eqs]
+    others = [c for c in constraints if c.get("type", "eq") != "eq"]
+    if SLSQP_CONSTRAINT_EVAL == "numpy":
+        def eq_vector(x):
+            return np.array([np.sum(x[s:s + n]) - 1.0 for s, n in slices])
+    elif SLSQP_CONSTRAINT_EVAL == "jit":
+        compiled = jax.jit(lambda x: jnp.stack([jnp.sum(x[s:s + n]) - 1 for s, n in slices]))
+
+        def eq_vector(x):
+            return np.asarray(compiled(jnp.asarray(x, dtype=jnp.float64)))
+    else:
+        raise ValueError(f"Unknown SLSQP_CONSTRAINT_EVAL {SLSQP_CONSTRAINT_EVAL!r}")
+    return [{"type": "eq", "fun": eq_vector}] + others
+
+
 def _run_scipy_slsqp(obj_fun, params_initial, bounds, constraints):
     """Minimize with SciPy SLSQP, treating the equality constraints and bounds as hard constraints.
 
@@ -52,7 +91,7 @@ def _run_scipy_slsqp(obj_fun, params_initial, bounds, constraints):
         return float(obj_jit(jnp.asarray(x, dtype=jnp.float64)))
 
     res = minimize(f, np.asarray(params_initial, dtype=np.float64), method="SLSQP",
-                   bounds=bounds, constraints=constraints, options={"maxiter": SLSQP_MAXITER})
+                   bounds=bounds, constraints=_slsqp_constraints(constraints), options={"maxiter": SLSQP_MAXITER})
     x = np.asarray(res.x, dtype=np.float64)
     eq = np.array([float(c["fun"](x)) for c in constraints if c.get("type", "eq") == "eq"])
     lb = np.array([b[0] for b in bounds], dtype=np.float64)
@@ -485,7 +524,7 @@ def _run_one_start(start_id, seed, obj_fun, params_initial, opt_method, bounds, 
 def multistart_run_optimization(obj_fun, params_initial, opt_method, bounds, constraints,
                                 n_starts=24, n_jobs=-1, base_seed=1234,
                                 init_strategy="hybrid", jitter_scale=0.15, prefer_feasible=True,
-                                logger=None):
+                                logger=None, progress=None):
     """Run several optimization starts in parallel and select the best one.
 
     Start ``i`` uses seed ``base_seed + i`` to sample its starting point from ``params_initial``
@@ -515,6 +554,7 @@ def multistart_run_optimization(obj_fun, params_initial, opt_method, bounds, con
         jitter_scale (float): Jitter standard deviation as a fraction of each bound's span.
         prefer_feasible (bool): Rank feasible starts first (see above).
         logger (logging.Logger): Logger for the multistart summary lines; ``None`` disables them.
+        progress (callable | None): Called as ``progress(done, total, outcome)`` each time a start finishes.
 
     Returns:
         tuple: ``(best_result, best_params, outcomes)``: the result object and solution of the selected
@@ -525,13 +565,20 @@ def multistart_run_optimization(obj_fun, params_initial, opt_method, bounds, con
     if logger:
         logger.info(f"[Multistart] n_starts={n_starts}, n_jobs={n_jobs}, strategy={init_strategy}")
 
-    outcomes = Parallel(n_jobs=n_jobs, backend="loky")(
+    outcomes = []
+    # Results arrive as the starts finish (for progress reporting); they are put back in start order before
+    # ranking, so the selection does not depend on completion order.
+    for outcome in Parallel(n_jobs=n_jobs, backend="loky", return_as="generator_unordered")(
         delayed(_run_one_start)(
             i, seeds[i], obj_fun, params_initial, opt_method, bounds, constraints,
             init_strategy, jitter_scale
         )
         for i in range(n_starts)
-    )
+    ):
+        outcomes.append(outcome)
+        if progress is not None:
+            progress(len(outcomes), n_starts, outcome)
+    outcomes.sort(key=lambda o: o.start_id)
 
     def key(o: StartOutcome):
         feasible = (o.constr_violation <= CONSTRAINT_TOL)

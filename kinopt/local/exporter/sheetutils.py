@@ -1,7 +1,8 @@
 """Excel workbook and parameter archive export for kinopt.local."""
 
+import numpy as np
 import pandas as pd
-from kinopt.local.config.constants import TIME_POINTS, OUT_FILE
+from kinopt.local.config import constants
 from kinopt.local.exporter.helpers import build_genes_data
 from kinopt.local.exporter.plotout import *
 from kinopt.local.config.logconf import LazyLogger
@@ -10,13 +11,14 @@ logger = LazyLogger()
 
 
 def output_results(P_initial, P_init_dense, P_estimated, residuals, alpha_values, beta_values,
-                   result, mse, rmse, mae, mape, r_squared):
+                   result, mse, rmse, mae, mape, r_squared, loss_type="weighted", out_file=None, out_dir=None,
+                   time_points=None, plots=True, summary_extra=None):
     """Log the fit, draw the per-gene plots and write the results workbook.
 
     Writes ``OUT_FILE`` with the sheets "Alpha Values", "Beta Values", "Summary", "Observed",
     "Estimated" and "Residuals", and saves fit and residual plots for each gene to ``OUT_DIR``.
-    The "SSE" row of the Summary sheet holds ``result.fun``, the objective value of the selected loss,
-    not the sum of squared errors.
+    The Summary sheet holds the objective value of the selected loss (``result.fun``) in the row
+    "Objective (<loss_type>)", and the unweighted sum of squared residuals in the row "SSE".
 
     Args:
         P_initial (dict): Site data keyed by ``(gene, psite)``, in row order.
@@ -32,7 +34,16 @@ def output_results(P_initial, P_init_dense, P_estimated, residuals, alpha_values
         mae (float): Mean absolute error.
         mape (float): Mean absolute percentage error, in percent.
         r_squared (float): Coefficient of determination.
+        loss_type (str): Loss used for the objective; names the "Objective (<loss_type>)" row.
+        out_file (str | Path | None): Results workbook; defaults to ``OUT_FILE`` from config.toml.
+        out_dir (str | Path | None): Folder for the per-gene plots; defaults to ``OUT_DIR`` from config.toml.
+        time_points (array | None): Time points for the plots; defaults to ``TIME_POINTS`` from config.toml.
+        plots (bool): Draw the per-gene plots.
+        summary_extra (dict | None): Further Summary rows (metric name -> value), e.g. the prediction transform.
     """
+    out_file = constants.OUT_FILE if out_file is None else out_file
+    out_dir = constants.OUT_DIR if out_dir is None else out_dir
+    time_points = constants.TIME_POINTS if time_points is None else time_points
     logger.info("Optimized Alpha values:")
     for (gene, psite), kinases in alpha_values.items():
         logger.info(f"Protein {gene}, Psite {psite}:")
@@ -58,14 +69,16 @@ def output_results(P_initial, P_init_dense, P_estimated, residuals, alpha_values
 
     # For each gene, call the plotting functions.
     for gene, data in genes_data.items():
-        plot_fits_for_gene(gene, data, TIME_POINTS)
-        plot_cumulative_residuals(gene, data, TIME_POINTS)
-        plot_autocorrelation_residuals(gene, data, TIME_POINTS)
-        plot_histogram_residuals(gene, data, TIME_POINTS)
-        plot_qqplot_residuals(gene, data, TIME_POINTS)
+        if not plots:
+            break
+        plot_fits_for_gene(gene, data, time_points, out_dir=out_dir)
+        plot_cumulative_residuals(gene, data, time_points, out_dir=out_dir)
+        plot_autocorrelation_residuals(gene, data, time_points, out_dir=out_dir)
+        plot_histogram_residuals(gene, data, time_points, out_dir=out_dir)
+        plot_qqplot_residuals(gene, data, time_points, out_dir=out_dir)
 
     # Write results to Excel.
-    output_file = OUT_FILE
+    output_file = out_file
     with pd.ExcelWriter(output_file, engine='openpyxl') as writer:
         alpha_list = []
         for (gene, psite), kinases in alpha_values.items():
@@ -79,11 +92,14 @@ def output_results(P_initial, P_init_dense, P_estimated, residuals, alpha_values
         pd.DataFrame(beta_list).to_excel(writer, sheet_name="Beta Values", index=False)
 
         summary = {
-            'Metric': ["Success", "Message", "Iterations", "Function Evaluations", "SSE", "MSE", "RMSE", "MAE", "MAPE",
-                       "R-squared"],
+            'Metric': ["Success", "Message", "Iterations", "Function Evaluations", f"Objective ({loss_type})", "SSE",
+                       "MSE", "RMSE", "MAE", "MAPE", "R-squared"],
             'Value': [("Success" if result.success else "Failure"), result.message, result.nit, result.nfev, result.fun,
-                      mse, rmse, mae, mape, r_squared]
+                      float(np.sum(np.asarray(residuals, dtype=float) ** 2)), mse, rmse, mae, mape, r_squared]
         }
+        for metric, value in (summary_extra or {}).items():
+            summary['Metric'].append(metric)
+            summary['Value'].append(value)
         pd.DataFrame(summary).to_excel(writer, sheet_name="Summary", index=False)
 
         timepoints = [f'x{i + 1}' for i in range(P_init_dense.shape[1])]

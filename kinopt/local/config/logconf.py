@@ -6,7 +6,7 @@ import re
 from datetime import datetime
 from logging.handlers import RotatingFileHandler
 
-from kinopt.local.config.constants import LOG_DIR
+from kinopt.local.config import constants
 from kinopt.local.utils.iodata import format_duration
 
 # NOTE: This module is a near-duplicate of config/logconf.py.
@@ -85,10 +85,11 @@ def setup_logger(
         name=DEFAULT_LOGGER_NAME,
         log_file=None,
         level=logging.DEBUG,
-        log_dir=LOG_DIR,
+        log_dir=None,
         rotate=True,
         max_bytes=2 * 1024 * 1024,
-        backup_count=5
+        backup_count=5,
+        console_level=None,
 ):
     """Create or reset a logger that writes to a log file and to the console.
 
@@ -99,18 +100,29 @@ def setup_logger(
         name (str): Logger name; also the log file name prefix.
         log_file (str | None): Log file path. Defaults to ``<log_dir>/<name>_<YYYYMMDD>.log``.
         level (int): Logger level.
-        log_dir (str | Path): Directory for the default log file; created if missing.
+        log_dir (str | Path | None): Directory for the default log file; created if missing. Defaults to
+            ``LOG_DIR`` from config.toml.
         rotate (bool): Use a ``RotatingFileHandler`` instead of a plain ``FileHandler``.
         max_bytes (int): Size at which the log file is rotated.
         backup_count (int): Number of rotated files to keep.
+        console_level (int | str | None): Lowest level shown on the console; default the environment variable
+            ``KINOPT_CONSOLE_LEVEL`` (set by ``kinopt.api.run(quiet=True)``, inherited by worker processes), else INFO.
 
     Returns:
         logging.Logger: The configured logger.
     """
-    if not os.path.exists(log_dir):
+    if log_dir is None:
+        # The run's log folder (set by kinopt.api.run, inherited by worker processes), else config.toml's.
+        log_dir = os.environ.get("KINOPT_LOG_DIR")
+    if log_dir is None:
+        try:
+            log_dir = constants.LOG_DIR
+        except FileNotFoundError:  # library use without a config.toml: console only
+            log_dir = None
+    if log_dir is not None and not os.path.exists(log_dir):
         os.makedirs(log_dir)
 
-    if log_file is None:
+    if log_file is None and log_dir is not None:
         timestamp = datetime.now().strftime("%Y%m%d")
         log_file = os.path.join(log_dir, f"{name}_{timestamp}.log")
 
@@ -120,19 +132,21 @@ def setup_logger(
     if logger.hasHandlers():
         logger.handlers.clear()
 
-    if rotate:
-        file_handler = RotatingFileHandler(log_file, maxBytes=max_bytes, backupCount=backup_count)
-    else:
-        file_handler = logging.FileHandler(log_file)
-
-    file_format = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
-    file_handler.setFormatter(file_format)
-    logger.addHandler(file_handler)
+    if log_file is not None:
+        if rotate:
+            file_handler = RotatingFileHandler(log_file, maxBytes=max_bytes, backupCount=backup_count)
+        else:
+            file_handler = logging.FileHandler(log_file)
+        file_format = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+        file_handler.setFormatter(file_format)
+        logger.addHandler(file_handler)
 
     stream_handler = logging.StreamHandler()
     stream_format = ColoredFormatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
     stream_handler.setFormatter(stream_format)
-    stream_handler.setLevel(logging.INFO)
+    if console_level is None:
+        console_level = os.environ.get("KINOPT_CONSOLE_LEVEL", logging.INFO)
+    stream_handler.setLevel(console_level)
     logger.addHandler(stream_handler)
 
     return logger

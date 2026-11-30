@@ -13,7 +13,7 @@ from statsmodels.graphics.gofplots import qqplot
 
 mpl.use("Agg")
 
-from kinopt.local.config.constants import OUT_DIR
+from kinopt.local.config import constants
 
 
 def format_timepoints(tp, tol=1e-9):
@@ -37,7 +37,7 @@ def format_timepoints(tp, tol=1e-9):
     return labels
 
 
-def plot_fits_for_gene(gene, gene_data, real_timepoints):
+def plot_fits_for_gene(gene, gene_data, real_timepoints, out_dir=None):
     """Plot observed (dashed, markers) and estimated (solid) series for each site of a gene.
 
     The left panel shows the first 7 time points; the right panel shows all time points with x ticks from
@@ -47,8 +47,10 @@ def plot_fits_for_gene(gene, gene_data, real_timepoints):
         gene (str): Gene name.
         gene_data (dict): Entry of ``build_genes_data`` with ``"psites"``, ``"observed"`` and ``"estimated"``.
         real_timepoints (array-like): Time points in minutes.
+        out_dir (str | Path | None): Folder for the output files; defaults to ``OUT_DIR`` from config.toml.
     """
     # matplotlib.colormaps works in all supported Matplotlib versions; matplotlib.cm.get_cmap was removed.
+    out_dir = constants.OUT_DIR if out_dir is None else out_dir
     cmap = mpl.colormaps["Dark2"]
 
     colors = [cmap(i % 20) for i in range(len(gene_data["psites"]))]
@@ -86,7 +88,7 @@ def plot_fits_for_gene(gene, gene_data, real_timepoints):
     axs[1].set_xticklabels(format_timepoints(xt))
 
     plt.tight_layout()
-    filename = f"{OUT_DIR}/{gene}_fit_.png"
+    filename = f"{out_dir}/{gene}_fit_.png"
     plt.savefig(filename, dpi=300, bbox_inches='tight')
     plt.close()
 
@@ -125,7 +127,7 @@ def export_outcomes_to_csv(outcomes, csv_path):
         writer.writerows(rows)
 
 
-def plot_cumulative_residuals(gene, gene_data, real_timepoints):
+def plot_cumulative_residuals(gene, gene_data, real_timepoints, out_dir=None):
     """Plot the cumulative sum of residuals over time for each site of a gene.
 
     Saves ``OUT_DIR/<gene>_cumulative_residuals_.png``.
@@ -134,7 +136,9 @@ def plot_cumulative_residuals(gene, gene_data, real_timepoints):
         gene (str): Gene name.
         gene_data (dict): Entry of ``build_genes_data`` with ``"psites"`` and ``"residuals"``.
         real_timepoints (array-like): Time points in minutes.
+        out_dir (str | Path | None): Folder for the output files; defaults to ``OUT_DIR`` from config.toml.
     """
+    out_dir = constants.OUT_DIR if out_dir is None else out_dir
     cmap = plt.get_cmap("tab20")
     colors = [cmap(i % 20) for i in range(len(gene_data["psites"]))]
     plt.figure(figsize=(8, 8))
@@ -148,12 +152,12 @@ def plot_cumulative_residuals(gene, gene_data, real_timepoints):
     plt.grid(True, alpha=0.2)
     plt.legend(title="Residue_Position")
     plt.tight_layout()
-    filename = f"{OUT_DIR}/{gene}_cumulative_residuals_.png"
+    filename = f"{out_dir}/{gene}_cumulative_residuals_.png"
     plt.savefig(filename, format='png', dpi=300)
     plt.close()
 
 
-def plot_autocorrelation_residuals(gene, gene_data, real_timepoints):
+def plot_autocorrelation_residuals(gene, gene_data, real_timepoints, out_dir=None):
     """Plot the residual autocorrelation of each site of a gene on one axis.
 
     Uses ``len(real_timepoints) - 1`` lags and a 97% confidence band (``alpha=0.03``). Saves
@@ -163,7 +167,9 @@ def plot_autocorrelation_residuals(gene, gene_data, real_timepoints):
         gene (str): Gene name.
         gene_data (dict): Entry of ``build_genes_data`` with ``"psites"`` and ``"residuals"``.
         real_timepoints (array-like): Time points; only their number is used.
+        out_dir (str | Path | None): Folder for the output files; defaults to ``OUT_DIR`` from config.toml.
     """
+    out_dir = constants.OUT_DIR if out_dir is None else out_dir
     plt.figure(figsize=(8, 8))
     for i, psite in enumerate(gene_data["psites"]):
         plot_acf(gene_data["residuals"][i], lags=len(real_timepoints) - 1,
@@ -172,12 +178,12 @@ def plot_autocorrelation_residuals(gene, gene_data, real_timepoints):
     plt.xlabel("Lags")
     plt.ylabel("Autocorrelation")
     plt.tight_layout()
-    filename = f"{OUT_DIR}/{gene}_autocorrelation_residuals_.png"
+    filename = f"{out_dir}/{gene}_autocorrelation_residuals_.png"
     plt.savefig(filename, format='png', dpi=300)
     plt.close()
 
 
-def plot_histogram_residuals(gene, gene_data, real_timepoints):
+def plot_histogram_residuals(gene, gene_data, real_timepoints, out_dir=None):
     """Plot a residual histogram (20 bins, with KDE) for each site of a gene on one axis.
 
     Saves ``OUT_DIR/<gene>_histogram_residuals_.png``.
@@ -186,7 +192,9 @@ def plot_histogram_residuals(gene, gene_data, real_timepoints):
         gene (str): Gene name.
         gene_data (dict): Entry of ``build_genes_data`` with ``"psites"`` and ``"residuals"``.
         real_timepoints (array-like): Not used.
+        out_dir (str | Path | None): Folder for the output files; defaults to ``OUT_DIR`` from config.toml.
     """
+    out_dir = constants.OUT_DIR if out_dir is None else out_dir
     cmap = plt.get_cmap("tab20")
     colors = [cmap(i % 20) for i in range(len(gene_data["psites"]))]
     plt.figure(figsize=(8, 8))
@@ -199,12 +207,12 @@ def plot_histogram_residuals(gene, gene_data, real_timepoints):
     plt.grid(True, alpha=0.2)
     plt.legend(title="Residue_Position")
     plt.tight_layout()
-    filename = f"{OUT_DIR}/{gene}_histogram_residuals_.png"
+    filename = f"{out_dir}/{gene}_histogram_residuals_.png"
     plt.savefig(filename, format='png', dpi=300)
     plt.close()
 
 
-def plot_qqplot_residuals(gene, gene_data, real_timepoints):
+def plot_qqplot_residuals(gene, gene_data, real_timepoints, out_dir=None):
     """Plot normal Q-Q plots of the residuals of each site of a gene on one axis.
 
     Saves ``OUT_DIR/<gene>_qqplot_residuals_.png`` and closes all figures.
@@ -213,13 +221,15 @@ def plot_qqplot_residuals(gene, gene_data, real_timepoints):
         gene (str): Gene name.
         gene_data (dict): Entry of ``build_genes_data`` with ``"psites"`` and ``"residuals"``.
         real_timepoints (array-like): Not used.
+        out_dir (str | Path | None): Folder for the output files; defaults to ``OUT_DIR`` from config.toml.
     """
+    out_dir = constants.OUT_DIR if out_dir is None else out_dir
     plt.figure(figsize=(8, 8))
     for i, psite in enumerate(gene_data["psites"]):
         qqplot(gene_data["residuals"][i], line='s', ax=plt.gca())
     plt.title(f"{gene}")
     plt.tight_layout()
-    filename = f"{OUT_DIR}/{gene}_qqplot_residuals_.png"
+    filename = f"{out_dir}/{gene}_qqplot_residuals_.png"
     plt.savefig(filename, format='png', dpi=300)
     plt.close('all')
 

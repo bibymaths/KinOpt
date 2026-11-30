@@ -1,0 +1,88 @@
+{
+  "bundle_schema": "1.0",
+  "bundle_id": "kopt-8cd98f2eadee3813",
+  "created_utc": "2026-11-30T09:37:38Z",
+  "run_created_utc": "2026-11-30T09:36:13Z",
+  "producer": {
+    "kinopt_version": "0.10.0",
+    "git_commit": "ff76c2a792761f13919f420c4fc046be08d230e8",
+    "git_branch": "feat/app-bundle",
+    "git_dirty": false,
+    "repository": "https://github.com/bibymaths/KinOpt",
+    "doi": "10.5281/zenodo.24676890",
+    "bundle_writer_version": "0.10.0"
+  },
+  "workflows": [
+    "local"
+  ],
+  "model": {
+    "model_id": "kinopt-local",
+    "variant": "clip",
+    "description": "kinase weights alpha and kinase-component weights beta, fitted by scipy-slsqp"
+  },
+  "config": {
+    "method": "scipy-slsqp",
+    "n_starts": 2,
+    "jitter_scale": 0.1,
+    "start_seed": 20260115,
+    "prediction_transform": "clip"
+  },
+  "config_sha256": "be00699b06376c1634d9b1eb894f443635cfe6b88b21bb4f4189d2e283495185",
+  "parameter_order_sha256": "dd342cd8bd33158a1cce632dc89f66991f837eae80a921434dc1fd3b663708e6",
+  "seeds": {
+    "start_seed": 20260115,
+    "base_seed": 20260115,
+    "starts": [
+      20260115,
+      20260116
+    ]
+  },
+  "selected_start": 1,
+  "inputs": [
+    {
+      "name": "input1",
+      "sha256": "896658bee858cbf054a5c8115d6b9c122e6bf273b932d0d340b78faad4e74218",
+      "bytes": 2488,
+      "description": "input1.csv as used by the run",
+      "copied": true,
+      "path": "provenance/inputs/input1.csv"
+    },
+    {
+      "name": "input2",
+      "sha256": "0286dd5e152bbd625f181d3941e232f7f7d2561395582cf1aba5030768e63dbc",
+      "bytes": 90,
+      "description": "input2.csv as used by the run",
+      "copied": true,
+      "path": "provenance/inputs/input2.csv"
+    }
+  ],
+  "files": [
+    {
+      "path": "arrays/multistart_params.npy",
+      "sha256": "d0c7fda9d26b74fa1f35986ac6d82d3137939fc6600911e1400c87c29620ae3c",
+      "bytes": 336,
+      "kind": "array",
+      "array": {
+        "name": "multistart_params",
+        "dtype": "float64",
+        "shape": [
+          2,
+          13
+        ],
+        "axes": [
+          "start",
+          "parameter"
+        ]
+      }
+    },
+    {
+      "path": "provenance/config_resolved.json",
+      "sha256": "bc773a39789bde9cf3f35e1ac8ec33d54c170ede3686006d02f0c613231adef2",
+      "bytes": 1103,
+      "kind": "provenance"
+    }
+  ],
+  "missing": [],
+  "skipped": [],
+  "warnings": []
+}
