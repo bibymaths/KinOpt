@@ -6,6 +6,7 @@ import pytest
 import kinopt.local.__main__ as kmain
 from config_loader import load
 from kinopt.local.config import constants
+from test_k1_kinase_ordering import INPUT2_ROWS, _full_df, _interact_df
 
 
 class _Stop(Exception):
@@ -30,6 +31,10 @@ def test_main_passes_configured_multistart_settings(monkeypatch):
     monkeypatch.setattr(kmain, "N_STARTS", 64)
     monkeypatch.setattr(kmain, "JITTER_SCALE", 0.10)
     monkeypatch.setattr(kmain, "multistart_run_optimization", capture)
+    # synthetic inputs: data/ is not tracked
+    monkeypatch.setattr(kmain, "check_kinases", lambda: None)
+    monkeypatch.setattr(kmain, "load_and_scale_data",
+                        lambda *a: (_full_df(), _interact_df(INPUT2_ROWS), None))
     monkeypatch.setattr(sys, "argv", ["kinopt"])
     with pytest.raises(_Stop):
         kmain.main()
