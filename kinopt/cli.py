@@ -34,8 +34,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("run", help="fit the model (settings from config.toml, overridable here)")
     _add_config(p)
-    for opt, (_, typ) in _RUN_OPTIONS.items():
-        p.add_argument(opt, type=typ, default=None)
+    from kinopt.local.opt.methods import METHOD_ALIASES, METHODS
+    choices = {"--method": list(METHODS) + list(METHOD_ALIASES), "--prediction-transform": ["clip", "none", "softplus"],
+               "--loss-type": ["base", "weighted", "softl1", "cauchy", "arctan"]}
+    for opt, (field, typ) in _RUN_OPTIONS.items():
+        p.add_argument(opt, type=typ, default=None, choices=choices.get(opt),
+                       help=f"overrides `{field}` of config.toml")
     p.add_argument("--no-plots", action="store_true", help="skip the plots")
     p.add_argument("--no-fit-analysis", action="store_true", help="skip the fit analysis")
     p.add_argument("--no-report", action="store_true", help="skip organizing the outputs and report.html")
