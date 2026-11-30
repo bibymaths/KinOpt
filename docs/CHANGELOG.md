@@ -38,6 +38,12 @@ This changelog is generated from the Git history with [git-cliff](https://git-cl
 - Fix K1: lay out kinase rows in the order the beta offsets assume
 - Rank feasible multistart starts by objective, not by violation
 - Raise on unmappable inputs instead of reusing or misaligning series
+- **opt:** Reject trust-constr; never drop a constraint silently
+- Importing a module has no side effects
+- **cli:** Method names match the optimizer; --help reads nothing; config.cli repaired
+- **optimality:** Honest names, tolerance and correct arguments
+- **fitanalysis:** Working entry point; organiser files only real genes
+- Logger named "kinopt"; remove unused PhosKinTime classes
 
 ### Changed
 
@@ -98,6 +104,7 @@ This changelog is generated from the Git history with [git-cliff](https://git-cl
 - **license:** LICENSE, documentation license, third-party notices
 - Zensical.toml replaces mkdocs.yml; automatic API reference
 - **api:** Clean Google-style docstrings and comments in every module
+- **optimality:** Link the KKT diagnostics issue (#8)
 
 ### Tests
 
@@ -114,4 +121,6 @@ This changelog is generated from the Git history with [git-cliff](https://git-cl
 - **release:** Tag-triggered GitHub release instead of PyPI publishing
 - **release:** 0.10.0
 - **release:** Publish the kinopt package to PyPI (trusted publishing)
+- **release:** Refresh the 0.10.0 changelog and release notes
+- Test workflow on push and pull requests; Pages build and deploy as separate jobs
 
