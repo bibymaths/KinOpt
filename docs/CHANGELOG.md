@@ -34,6 +34,7 @@ This changelog is generated from the Git history with [git-cliff](https://git-cl
 - **notebooks:** Notebook 08 runs again and computes KKT conditions; new tutorial 10
 - **local:** Kinopt-local --help works without a config.toml; a run without one gets a clear error
 - **app:** A GUI run is quiet in the terminal and cleans up after itself
+- **cli:** End the console commands with a clean exit; no abort in native teardown (#13)
 
 ### Changed
 
@@ -56,6 +57,8 @@ This changelog is generated from the Git history with [git-cliff](https://git-cl
 - Prediction_transform none, convergence and acceptance, time points from the configuration
 - **app:** Re-record the video tutorial for 0.11.0's GUI
 - **release-notes:** 0.11.0 changes results: prediction_transform none, KKT acceptance, required time points
+- **changelog:** 0.11.0 with the release branch's changes
+- **release-notes:** The clean exit of the console commands (#13)
 
 ### Build and maintenance
 
