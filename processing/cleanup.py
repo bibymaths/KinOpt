@@ -13,8 +13,7 @@ Raw files are read from `processing/raw/` (not tracked in git): `CollecTRI.csv`,
 Run as a script (`python -m processing.cleanup`) to build all files, replace gene IDs with symbols via
 MyGene.info (network access needed), and copy the results to `kinopt/data/` and `tfopt/data/`.
 
-Importing this module changes the working directory to `processing/` (`os.chdir`), because the outputs are
-written with relative paths.
+All outputs are written to `processing/` (absolute paths); importing the module has no side effects.
 """
 import os 
 import shutil
@@ -23,14 +22,13 @@ import numpy as np
 import mygene, os, concurrent.futures
 from tqdm import tqdm
 from pathlib import Path
-from config.logconf import setup_logger
+from config.logconf import LazyLogger
 
-logger = setup_logger()
+logger = LazyLogger(name=__name__)
  
 
 ROOT = Path(__file__).resolve().parent.parent  # repository root
 BASE = Path(__file__).parent  # …/processing
-os.chdir(BASE) 
 
 # Raw input files (not tracked in git).
 base_dir = BASE / "raw"
@@ -42,7 +40,7 @@ def process_collecttri():
     Reads `raw/CollecTRI.csv`, drops TF complexes (sources starting with `COMPLEX`), keeps the gene symbol
     columns as `Source` (TF) and `Target` (mRNA), removes empty and duplicate rows, and keeps only targets that
     appear in the `GeneID` column of `raw/input2.csv`. Writes `input4.csv` and copies `raw/input2.csv` to
-    `input2.csv` in the working directory.
+    `input2.csv` in `processing/`.
     """
 
     df = pd.read_csv(os.path.join(base_dir, "CollecTRI.csv"))
@@ -68,9 +66,9 @@ def process_collecttri():
     # Keep only interactions where Target (mRNAs) is present in input2.csv
     df_readable = df_readable[df_readable['Target'].isin(df_genes['Target'])]
 
-    df_readable.to_csv("input4.csv", index=False)
+    df_readable.to_csv(BASE / "input4.csv", index=False)
 
-    shutil.copy(os.path.join(base_dir, "input2.csv"), "input2.csv")
+    shutil.copy(os.path.join(base_dir, "input2.csv"), BASE / "input2.csv")
 
     logger.info("Saved TF-mRNA interactions to input4.csv")
 
@@ -129,14 +127,14 @@ def process_msgauss():
     pivot_df['Psite'] = pivot_df['Psite'].apply(format_site)
 
     # Unfiltered table; overwritten by the filtered one below.
-    pivot_df.to_csv("input1.csv", index=False)
+    pivot_df.to_csv(BASE / "input1.csv", index=False)
 
     # Filter to keep only rows where 'Psite' starts with Y_, S_, T_, or is empty
     kinopt_df = pivot_df[
         pivot_df['Psite'].str.startswith(('Y_', 'S_', 'T_')) | (pivot_df['Psite'] == '')]
 
     # Save the filtered time series to input1.csv
-    kinopt_df.to_csv("input1.csv", index=False)
+    kinopt_df.to_csv(BASE / "input1.csv", index=False)
 
     logger.info("Saved MS Gaussian (predict_mean) time series to input1.csv")
 
@@ -186,7 +184,7 @@ def process_msgauss_std():
     # Filter to keep only rows where 'Psite' starts with Y_, S_, T_, or is empty
     result = result[result['Psite'].str.startswith(('Y_', 'S_', 'T_')) | (result['Psite'] == '')]
 
-    result.to_csv("input1_wstd.csv", index=False)
+    result.to_csv(BASE / "input1_wstd.csv", index=False)
 
     logger.info("Saved MS Gaussian time-series with standard deviations to input1_wstd.csv")
 
@@ -228,7 +226,7 @@ def process_routlimma():
         # To keep log2 fold change instead:
         # df_new[col] = df_new[col]
 
-    df_new.to_csv("input3.csv", index=False)
+    df_new.to_csv(BASE / "input3.csv", index=False)
 
     logger.info("Saved Rout Limma time series - mRNA to input3.csv")
 
@@ -240,7 +238,7 @@ def update_gene_symbols(filename):
     IDs without a hit are kept unchanged. The file is overwritten.
 
     Args:
-        filename (str): Path to a CSV file with a `GeneID` column.
+        filename (str | Path): Path to a CSV file with a `GeneID` column.
     """
     df = pd.read_csv(filename)
     df['GeneID'] = df['GeneID']
@@ -359,7 +357,7 @@ if __name__ == "__main__":
 
     # 5. Update gene symbols in the specified files
     for file in replace_ID_to_Symbol:
-        update_gene_symbols(file)
+        update_gene_symbols(BASE / file)
 
     # 6. Move processed files to kinopt/data/ and tfopt/data/
     move_processed_files()

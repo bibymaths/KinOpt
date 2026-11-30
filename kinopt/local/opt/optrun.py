@@ -13,9 +13,9 @@ from jaxopt.projection import projection_box, projection_non_negative
 from dataclasses import dataclass
 from joblib import Parallel, delayed
 from scipy.optimize import minimize
-from kinopt.local.config.logconf import setup_logger
+from kinopt.local.config.logconf import LazyLogger
 
-logger = setup_logger()
+logger = LazyLogger()
 jax.config.update("jax_enable_x64", True)
 
 # A start is feasible when its constraint violation (sum of squared residuals) is at most CONSTRAINT_TOL.

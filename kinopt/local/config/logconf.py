@@ -78,8 +78,11 @@ class ColoredFormatter(logging.Formatter):
         return ansi_escape.sub('', s)
 
 
+DEFAULT_LOGGER_NAME = "phoskintime"
+
+
 def setup_logger(
-        name="phoskintime",
+        name=DEFAULT_LOGGER_NAME,
         log_file=None,
         level=logging.DEBUG,
         log_dir=LOG_DIR,
@@ -133,3 +136,24 @@ def setup_logger(
     logger.addHandler(stream_handler)
 
     return logger
+
+
+class LazyLogger:
+    """Logger that is set up on first use, so that importing a module creates no log folder or file.
+
+    It forwards every attribute to the logger returned by ``setup_logger(**kwargs)``, called once per instance.
+    A logger that already has handlers (set up by another module) is reused instead of being set up again.
+
+    Args:
+        **kwargs: Arguments for ``setup_logger``; ``name`` should be given explicitly.
+    """
+
+    def __init__(self, **kwargs):
+        self._kwargs = kwargs
+        self._logger = None
+
+    def __getattr__(self, attr):
+        if self._logger is None:
+            existing = logging.getLogger(self._kwargs.get("name", DEFAULT_LOGGER_NAME))
+            self._logger = existing if existing.handlers else setup_logger(**self._kwargs)
+        return getattr(self._logger, attr)

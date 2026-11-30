@@ -40,6 +40,7 @@ def copy_workbook_to_ode_data_dir(out_file, ode_data_dir, requested):
     """
     if not requested:
         return None
+    Path(ode_data_dir).mkdir(parents=True, exist_ok=True)
     dest = Path(ode_data_dir) / Path(out_file).name
     shutil.copy(out_file, dest)
     return dest

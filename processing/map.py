@@ -11,21 +11,20 @@ Run as a script (`python -m processing.map`) to read `data/kinopt_results.xlsx` 
   `<model>_results/<model>/<model>_results.xlsx` exists.
 
 TFopt is a PhosKinTime module that is not part of this repository; its results file has to be provided.
-Importing this module creates the `mapping/` folder in the repository root.
+The `mapping/` folder in the repository root is created when results are written, not on import.
 """
 import os
 from os.path import exists
 
 import pandas as pd
 from pathlib import Path
-from config.logconf import setup_logger
+from config.logconf import LazyLogger
 
-logger = setup_logger()
+logger = LazyLogger(name=__name__)
 
 ROOT = Path(__file__).resolve().parent.parent  # repository root
 BASE = Path(__file__).parent  # …/processing
 MAPPING = ROOT / "mapping"
-os.makedirs(MAPPING, exist_ok=True)
 
 def map_optimization_results(tf_file_path, kin_file_path, sheet_name='Alpha Values'):
     """Combine kinase-phosphosite and TF-mRNA weights into one table per (mRNA, phosphosite).
@@ -176,6 +175,7 @@ def add_kinetic_strength_columns(mapping_path, mapping__path, excel_path, suffix
     updated = enrich(mapping, "mRNA", order_map)
     updated_ = enrich(mapping_, "Target", order_map_)
 
+    os.makedirs(MAPPING, exist_ok=True)
     updated.to_csv(ROOT / MAPPING / f"mapping_{suffix}.csv", index=False)
     updated_.to_csv(ROOT / MAPPING / f"mapping_{suffix}_.csv", index=False)
 
@@ -220,6 +220,7 @@ def generate_nodes(edge_df):
 
 
 if __name__ == "__main__":
+    os.makedirs(MAPPING, exist_ok=True)
 
     # TFopt (mRNA-TF) and KinOpt (kinase-phosphosite) result files
     tf_file_path = ROOT / "data" / "tfopt_results.xlsx"

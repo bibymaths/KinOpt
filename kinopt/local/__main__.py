@@ -2,8 +2,8 @@
 
 from functools import partial
 
-from kinopt.local.config.constants import (parse_args, OUT_DIR, OUT_FILE, ODE_DATA_DIR, START_SEED, N_STARTS,
-                                            JITTER_SCALE)
+from kinopt.local.config.constants import (ensure_output_dirs, parse_args, OUT_DIR, OUT_FILE, ODE_DATA_DIR,
+                                            START_SEED, N_STARTS, JITTER_SCALE)
 from kinopt.local.config.helpers import location
 from kinopt.local.exporter.plotout import export_outcomes_to_csv, plot_multistart_summary_runtime_overlay
 from kinopt.local.exporter.sheetutils import output_results, export_params_npz
@@ -15,11 +15,11 @@ from kinopt.local.objfn import objective_wrapper
 from kinopt.local.optcon import (build_K_data, build_constraints, build_P_initial, init_parameters,
                                  compute_time_weights, precompute_mappings, convert_to_sparse)
 from kinopt.local.utils.params import compute_metrics, extract_parameters
-from kinopt.local.config.logconf import setup_logger
+from kinopt.local.config.logconf import LazyLogger
 from kinopt.optimality.KKT import post_optimization_results
 from kinopt.fitanalysis import optimization_performance
 
-logger = setup_logger()
+logger = LazyLogger()
 
 
 def main():
@@ -30,6 +30,7 @@ def main():
     runs the multistart optimization, and writes the multistart summary, parameter archive, results
     workbook, plots, KKT and fit analyses, and the HTML report to ``OUT_DIR``.
     """
+    ensure_output_dirs()
     logger.info('[Local Optimization] Started - Kinase Phosphorylation Time Series')
 
     # Log which input2 kinases have rows in input1.

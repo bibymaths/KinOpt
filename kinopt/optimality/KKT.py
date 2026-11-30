@@ -11,9 +11,9 @@ import pandas as pd
 import matplotlib.pyplot as plt
 from pathlib import Path
 from kinopt.local.config.constants import OUT_FILE, OUT_DIR
-from kinopt.local.config.logconf import setup_logger
+from kinopt.local.config.logconf import LazyLogger
 
-logger = setup_logger()
+logger = LazyLogger()
 
 
 def generate_latex_table(summary_dict, table_caption, table=None):

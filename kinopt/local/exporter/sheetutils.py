@@ -4,9 +4,9 @@ import pandas as pd
 from kinopt.local.config.constants import TIME_POINTS, OUT_FILE
 from kinopt.local.exporter.helpers import build_genes_data
 from kinopt.local.exporter.plotout import *
-from kinopt.local.config.logconf import setup_logger
+from kinopt.local.config.logconf import LazyLogger
 
-logger = setup_logger()
+logger = LazyLogger()
 
 
 def output_results(P_initial, P_init_dense, P_estimated, residuals, alpha_values, beta_values,

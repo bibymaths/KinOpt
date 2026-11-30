@@ -2,7 +2,8 @@
 
 Values are read once at import from the ``[kinopt]`` table of config.toml merged with
 ``[kinopt.modes.local]`` (via ``config_loader.load``).
-Importing the module creates the data, results, logs and ODE data directories if they do not exist.
+Importing the module reads config.toml and creates nothing; `ensure_output_dirs()` creates the results and log
+folders when a run starts.
 """
 from __future__ import annotations
 
@@ -21,8 +22,16 @@ OUT_DIR = PROJECT_ROOT / _PATHS.get("results_dir", "results")
 LOG_DIR = PROJECT_ROOT / _PATHS.get("logs_dir", "results/logs")
 ODE_DATA_DIR = PROJECT_ROOT / _PATHS.get("ode_data_dir", "data/ode")
 
-for d in (DATA_DIR, OUT_DIR, LOG_DIR, ODE_DATA_DIR):
-    d.mkdir(parents=True, exist_ok=True)
+
+
+def ensure_output_dirs():
+    """Create the results and log folders of a run.
+
+    Called by ``main()`` when a run starts; importing this module creates nothing.
+    """
+    for d in (OUT_DIR, LOG_DIR):
+        d.mkdir(parents=True, exist_ok=True)
+
 
 INPUT1 = DATA_DIR / _CFG.get("input1", "input1.csv")
 INPUT2 = DATA_DIR / _CFG.get("input2", "input2.csv")

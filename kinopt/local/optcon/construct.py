@@ -16,9 +16,9 @@ from numpy.typing import NDArray
 
 from kinopt.local.config.constants import INPUT2, INPUT1
 
-from kinopt.local.config.logconf import setup_logger
+from kinopt.local.config.logconf import LazyLogger
 
-logger = setup_logger()
+logger = LazyLogger()
 
 
 def _build_P_initial(full_df, interact_df):
