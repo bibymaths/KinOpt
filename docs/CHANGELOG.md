@@ -45,6 +45,7 @@ This changelog is generated from the Git history with [git-cliff](https://git-cl
 - **fitanalysis:** Working entry point; organiser files only real genes
 - Logger named "kinopt"; remove unused PhosKinTime classes
 - **plots:** Use matplotlib.colormaps (cm.get_cmap is removed)
+- **processing:** Write outputs only to the configured output folder
 
 ### Changed
 
@@ -77,6 +78,7 @@ This changelog is generated from the Git history with [git-cliff](https://git-cl
 - Seed the starting values from config (`[kinopt] start_seed`)
 - Align .gitignore with the exclusions in AGENTS.md
 - Read multistart n_starts and jitter_scale from config (optional keys)
+- **optimality:** Rename kinopt.optimality.KKT to kinopt.optimality.checks (**breaking**)
 
 ### Removed
 
@@ -106,6 +108,8 @@ This changelog is generated from the Git history with [git-cliff](https://git-cl
 - Zensical.toml replaces mkdocs.yml; automatic API reference
 - **api:** Clean Google-style docstrings and comments in every module
 - **optimality:** Link the KKT diagnostics issue (#8)
+- Remove the background page and its figures
+- **release:** "Breaking changes" section in the 0.10.0 release notes
 
 ### Tests
 
@@ -125,4 +129,6 @@ This changelog is generated from the Git history with [git-cliff](https://git-cl
 - **release:** Refresh the 0.10.0 changelog and release notes
 - Test workflow on push and pull requests; Pages build and deploy as separate jobs
 - **release:** Regenerate the 0.10.0 changelog
+- **release:** Regenerate the 0.10.0 changelog
+- **pypi:** Dependency bounds at the validated versions
 
