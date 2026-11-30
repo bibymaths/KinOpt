@@ -113,13 +113,14 @@ def auc(values, time_points=DEFAULT_TIME_POINTS, *, normalize_time: bool = True)
     return float(trapezoid(np.asarray(values, dtype=np.float64), _time_axis(time_points, normalize_time)))
 
 
-def apply_transform(values, transform: str = "clip") -> np.ndarray:
+def apply_transform(values, transform: str = "none") -> np.ndarray:
     """Apply the output transform of the model to a summed signal.
 
     Args:
         values (array-like): Unclipped sum of contributions.
-        transform (str): ``"clip"`` (``max(0, x)``, the transform of ``kinopt.local``), ``"none"``, or
-            ``"softplus"`` (``log1p(exp(x))``, computed stably as ``logaddexp(0, x)``).
+        transform (str): ``"none"`` (default, the default of ``kinopt.local`` from 0.11.0), ``"clip"``
+            (``max(0, x)``, its default up to 0.10.0), or ``"softplus"`` (``log1p(exp(x))``, computed stably as
+            ``logaddexp(0, x)``).
 
     Returns:
         numpy.ndarray: Transformed values (NaN stays NaN).
@@ -488,13 +489,14 @@ def contributions(alpha: pd.DataFrame, beta: pd.DataFrame, series: pd.DataFrame,
 
 
 def reconstruction(alpha: pd.DataFrame, beta: pd.DataFrame, series: pd.DataFrame, time_points=DEFAULT_TIME_POINTS,
-                   *, observed: pd.DataFrame | None = None, transform: str = "clip",
+                   *, observed: pd.DataFrame | None = None, transform: str = "none",
                    time_cols: list[str] | None = None, fallback_series: pd.DataFrame | None = None,
                    min_alpha: float = 0.0) -> pd.DataFrame:
     """Reconstructed target curves ``transform(sum_k c_ik(t))``.
 
-    The app's target drilldown plotted the unclipped sum ("Predicted (sum)", ``transform="none"``); the fitted
-    model (``kinopt.local``) clips at 0 (``transform="clip"``, default), which reproduces the Estimated sheet.
+    Pass the run's ``prediction_transform`` to reproduce its Estimated sheet: ``"none"`` (default, the default of
+    ``kinopt.local`` from 0.11.0, and the unclipped sum the former app plotted as "Predicted (sum)") or ``"clip"``
+    (the default up to 0.10.0).
 
     Args:
         alpha (pandas.DataFrame): Alpha table.

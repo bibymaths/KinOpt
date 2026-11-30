@@ -62,8 +62,8 @@ class RunConfig:
         scaling_method (str): Scaling of the time series (``none``, ``min_max``, ``log``, ...).
         split_point (int): Split for ``temporal`` scaling.
         segment_points (list[int]): Segments for ``segmented`` scaling.
-        prediction_transform (str): ``clip`` (default), ``none`` or ``softplus``; applied in the objective and in
-            Estimated.
+        prediction_transform (str): ``none`` (default from 0.11.0), ``clip`` (the default up to 0.10.0) or
+            ``softplus``; applied in the objective and in Estimated. Negative predictions are flagged per site.
         time_points (list[float]): Time grid in minutes (plots, reports, bundle).
         out_file (str): Name of the results workbook.
         n_jobs (int): Parallel workers of the multistart (-1: all cores).
@@ -90,7 +90,7 @@ class RunConfig:
     scaling_method: str = "none"
     split_point: int = 9
     segment_points: list = field(default_factory=lambda: [0, 3, 6, 9, 14])
-    prediction_transform: str = "clip"
+    prediction_transform: str = "none"
     time_points: list = field(default_factory=lambda: list(DEFAULT_TIME_POINTS))
     out_file: str = "kinopt_results.xlsx"
     n_jobs: int = -1
@@ -366,9 +366,10 @@ def run(config: RunConfig, progress=None, quiet=False) -> RunResult:
     """Run the fit with a RunConfig and write the results to ``config.results_dir``.
 
     Writes the same outputs as the command line: the workbook (sheets Alpha Values, Beta Values, Summary,
-    Observed, Estimated, Residuals, and KKT, KKT Multipliers), the multistart summary and parameters, the
-    constraint checks, and, if enabled, the plots, the fit analysis and the HTML report; plus ``run_config.json``
-    (the resolved configuration, seeds, versions and input sha256s).
+    Observed, Estimated, Residuals, KKT, KKT Multipliers and Prediction Check), the multistart summary and
+    parameters, the constraint checks, and, if enabled, the plots, the fit analysis and the HTML report; plus
+    ``run_config.json`` (the resolved configuration, seeds, versions and input sha256s). A site whose fitted
+    prediction is negative at any time point is flagged in "Prediction Check" and in a warning.
 
     Args:
         config (RunConfig): The run settings.
@@ -390,7 +391,7 @@ def run(config: RunConfig, progress=None, quiet=False) -> RunResult:
     from kinopt.local.optcon.construct import check_kinases
     from kinopt.local.utils.iodata import (copy_workbook_to_ode_data_dir, create_report, load_and_scale_data,
                                            organize_output_files)
-    from kinopt.local.utils.params import compute_metrics, extract_parameters
+    from kinopt.local.utils.params import compute_metrics, extract_parameters, prediction_check
     from kinopt.optimality.checks import post_optimization_results
     from kinopt.optimality.kkt_diagnostics import constraint_matrix, kkt_diagnostics
 
@@ -446,10 +447,17 @@ def run(config: RunConfig, progress=None, quiet=False) -> RunResult:
         kinase_beta_starts, kinase_beta_counts, K_data, K_indices, K_indptr,
         prediction_transform=c.prediction_transform)
     workbook = out_dir / c.out_file
+    # Negative predictions: the summed prediction before the transform (the fitted prediction itself with "none").
+    from kinopt.local.objfn import estimated_series
+    raw = np.asarray(estimated_series(x, t_max, P_init_dense.shape[0], gene_alpha_starts, gene_kinase_counts,
+                                      gene_kinase_idx, total_alpha, kinase_beta_starts, kinase_beta_counts, K_data,
+                                      K_indices, K_indptr, prediction_transform="none"), dtype=float)
+    pred_check = prediction_check(list(P_initial), raw, logger=logger)
     output_results(P_initial, P_init_dense, P_est, residuals, alpha_values, beta_values, result, mse, rmse, mae,
                    mape, r2, loss_type=c.loss_type, out_file=workbook, out_dir=out_dir,
                    time_points=np.asarray(c.time_points), plots=c.plots,
-                   summary_extra={"Prediction transform": c.prediction_transform, "Method": c.method})
+                   summary_extra={"Prediction transform": c.prediction_transform, "Method": c.method,
+                                  "Sites with a negative prediction": int(pred_check["negative"].sum())})
 
     # KKT diagnostics of the selected solution (multipliers from SLSQP when it reports them).
     labels = extract_parameters(P_initial, gene_kinase_counts, total_alpha, unique_kinases, K_index,
@@ -473,6 +481,7 @@ def run(config: RunConfig, progress=None, quiet=False) -> RunResult:
     with pd.ExcelWriter(workbook, engine="openpyxl", mode="a") as writer:
         kkt.conditions.assign(source=kkt.source).to_excel(writer, sheet_name="KKT", index=False)
         kkt.multipliers.to_excel(writer, sheet_name="KKT Multipliers", index=False)
+        pred_check.to_excel(writer, sheet_name="Prediction Check", index=False)
     for report in (kkt, kkt_est):
         logger.info("KKT diagnostics (" + report.source + " multipliers): " + "; ".join(
             f"{r.condition} {r.residual:.3g} ({'pass' if r.passed else 'fail'})"
@@ -498,6 +507,8 @@ def run(config: RunConfig, progress=None, quiet=False) -> RunResult:
         "selected_start": int(best.start_id),
         "inputs": [{"name": n, "path": str(p), "sha256": _sha256(p), "bytes": Path(p).stat().st_size}
                    for n, p in (("input1", c.input1), ("input2", c.input2))],
+        "negative_predictions": {"sites": int(pred_check["negative"].sum()),
+                                 "time_points": int(pred_check["negative_points"].sum())},
         "kkt": {"source": kkt.source, "passed": kkt.passed,
                 "conditions": kkt.conditions.to_dict(orient="records"),
                 "gradient_inf_norm": float(np.max(np.abs(grad))),

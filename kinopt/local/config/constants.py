@@ -164,9 +164,9 @@ def parse_args_namespace(argv=None):
         "--prediction_transform",
         type=str,
         choices=["clip", "none", "softplus"],
-        default=str(_CFG.get("prediction_transform", "clip")),
-        help="Transform of the prediction in the objective and in Estimated: clip (max(0, x), default), none or "
-             "softplus.",
+        default=str(_CFG.get("prediction_transform", "none")),
+        help="Transform of the prediction in the objective and in Estimated: none (default), clip (max(0, x), the "
+             "default up to 0.10.0) or softplus.",
     )
 
     parser.add_argument(

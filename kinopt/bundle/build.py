@@ -188,6 +188,13 @@ def build_tables(results_dir) -> tuple[dict, dict]:
         t["kkt_multipliers"] = pd.DataFrame({"kind": km["kind"], "index": km["index"].astype(np.int64),
                                              "label": km["label"], "value": km["value"]})
 
+    if "Prediction Check" in sheets:
+        pc = sheets["Prediction Check"]
+        t["prediction_check"] = pd.DataFrame({"protein": pc["Gene"], "psite": pc["Psite"].map(_site),
+                                              "min_prediction": pc["min_prediction"],
+                                              "negative_points": pc["negative_points"].astype(np.int64),
+                                              "negative": pc["negative"].astype(bool)})
+
     # The series the model used: input1, scaled as configured.
     series = pd.read_csv(run_config["inputs"][0]["path"]) if Path(run_config["inputs"][0]["path"]).exists() else None
     if series is not None:

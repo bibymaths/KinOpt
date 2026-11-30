@@ -244,6 +244,18 @@ Lagrange multipliers: equality (one per sum-to-one constraint) and active lower/
 | `label` | string | no |  |  |
 | `value` | float64 | no |  |  |
 
+### `tables/prediction_check.parquet`
+
+Per site: the smallest summed prediction (before the prediction transform; the fitted prediction itself with the default "none") and the time points where it is negative. A negative phosphorylation level is not meaningful, so a flagged site should be inspected.
+
+| Column | dtype | Nullable | Unit | Description |
+|---|---|---|---|---|
+| `protein` | string | no |  | protein of the phosphosite (input2 GeneID) |
+| `psite` | string | yes |  | phosphosite (input2 Psite) |
+| `min_prediction` | float64 | yes |  |  |
+| `negative_points` | int64 | no |  |  |
+| `negative` | bool | no |  | negative at any time point |
+
 ### `tables/reconstruction.parquet`
 
 Check that Estimated is reproduced from input1, α, β and the prediction transform (each kinase's own series).

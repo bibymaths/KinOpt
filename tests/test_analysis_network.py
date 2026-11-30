@@ -67,7 +67,7 @@ def test_contributions_sum_to_unclipped_reconstruction(data):
     assert len(merged) == 12
     np.testing.assert_allclose(merged["contribution"], merged["value_reconstructed"])
 
-    clipped = reconstruction(alpha, beta, input1, T, observed=observed)
+    clipped = reconstruction(alpha, beta, input1, T, observed=observed, transform="clip")
     assert list(clipped.columns) == ["protein", "psite", "time", "value_reconstructed", "value_observed"]
     expected = np.maximum(0.25 * A_KA + 0.75 * A_KB, 0.0)  # [0, 0.25, 0, 0.75]
     np.testing.assert_allclose(_curve(clipped, "value_reconstructed", protein="G1", psite="S1"), expected)

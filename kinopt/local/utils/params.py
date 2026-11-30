@@ -1,7 +1,10 @@
 """Parameter extraction and fit metrics for kinopt.local."""
 
 import numpy as np
+import pandas as pd
+
 from kinopt.local.objfn import estimated_series
+from kinopt.local.objfn.minfn import DEFAULT_PREDICTION_TRANSFORM
 
 
 def extract_parameters(P_initial, gene_kinase_counts, total_alpha, unique_kinases, K_index, optimized_params):
@@ -41,7 +44,7 @@ def extract_parameters(P_initial, gene_kinase_counts, total_alpha, unique_kinase
 
 def compute_metrics(optimized_params, P_init_dense, t_max, gene_alpha_starts, gene_kinase_counts,
                     gene_kinase_idx, total_alpha, kinase_beta_starts, kinase_beta_counts,
-                    K_data, K_indices, K_indptr, prediction_transform="clip"):
+                    K_data, K_indices, K_indptr, prediction_transform=DEFAULT_PREDICTION_TRANSFORM):
     """Compute the fitted series, residuals and error metrics for a parameter vector.
 
     Args:
@@ -62,7 +65,7 @@ def compute_metrics(optimized_params, P_init_dense, t_max, gene_alpha_starts, ge
 
     Returns:
         tuple: ``(P_est, residuals, mse, rmse, mae, mape, r_squared)``. ``P_est`` is the transformed
-        prediction (clipped at 0 by default), shape (n_sites, n_time); ``residuals = P_init_dense - P_est``. MAPE is in percent
+        prediction, shape (n_sites, n_time); ``residuals = P_init_dense - P_est``. MAPE is in percent
         and skips entries whose observed value is below 1e-12 in magnitude. R-squared is NaN when the
         observed data have (near) zero variance.
     """
@@ -89,3 +92,33 @@ def compute_metrics(optimized_params, P_init_dense, t_max, gene_alpha_starts, ge
     r_squared = np.nan if ss_tot <= 1e-12 else 1 - (sse / ss_tot)
 
     return P_est, residuals, mse, rmse, mae, mape, r_squared
+
+
+def prediction_check(sites, raw, logger=None):
+    """Flag the sites whose summed prediction is negative at any time point.
+
+    ``raw`` is the summed prediction ``sum_k alpha_ik * a_k(t)`` before the prediction transform. With the default
+    transform ``"none"`` it is the fitted prediction itself; with ``"clip"`` its negative values are clipped to 0 in
+    Estimated. Phosphorylation levels cannot be negative, so a flagged site should be inspected.
+
+    Args:
+        sites (list of tuple): ``(GeneID, Psite)`` of each row of ``raw`` (Psite None or NaN for a protein row).
+        raw (array): Summed prediction, shape (n_sites, n_time).
+        logger (logging.Logger | None): If given, a warning names the flagged sites.
+
+    Returns:
+        pandas.DataFrame: One row per site: ``Gene``, ``Psite``, ``min_prediction``, ``negative_points`` (time
+        points with a negative prediction) and ``negative`` (bool).
+    """
+    raw = np.asarray(raw, dtype=float)
+    neg = raw < 0
+    table = pd.DataFrame({"Gene": [g for g, _ in sites], "Psite": [p for _, p in sites],
+                          "min_prediction": raw.min(axis=1) if raw.size else np.zeros(len(sites)),
+                          "negative_points": neg.sum(axis=1).astype(int), "negative": neg.any(axis=1)})
+    flagged = table[table["negative"]]
+    if logger is not None and len(flagged):
+        names = ", ".join(f"{g} {p}" if isinstance(p, str) and p else str(g)
+                          for g, p in zip(flagged["Gene"], flagged["Psite"]))
+        logger.warning(f"Fitted prediction is negative at {int(flagged['negative_points'].sum())} time points of "
+                       f"{len(flagged)} sites: {names} (see the workbook sheet 'Prediction Check')")
+    return table

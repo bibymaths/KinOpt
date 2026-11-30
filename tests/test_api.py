@@ -81,7 +81,7 @@ def test_run_writes_results_kkt_and_provenance(tmp_path):
     assert set(sheets["KKT"]["condition"]) == {"stationarity", "primal feasibility", "dual feasibility",
                                                "complementary slackness"}
     prov = json.loads((proj / "results" / "run_config.json").read_text())
-    assert prov["config"]["prediction_transform"] == "clip" and prov["config"]["start_seed"] == 20260115
+    assert prov["config"]["prediction_transform"] == "none" and prov["config"]["start_seed"] == 20260115
     assert len(prov["seeds"]) == 2 and prov["kinopt_version"] == kinopt.__version__
     # KKT cross-check: the same gradient with least-squares-estimated multipliers
     est = prov["kkt"]["estimated_multipliers"]

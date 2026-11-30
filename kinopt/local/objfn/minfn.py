@@ -8,13 +8,16 @@ jax.config.update("jax_enable_x64", True)
 
 
 #: Transforms applied to the summed prediction, in the objective and in Estimated alike (issue #4).
-#: "clip" (default; the behaviour up to 0.10.0): max(0, x), whose gradient is 0 where x < 0, so a site predicted
-#: below zero at every time point does not move. "none": x unchanged (predictions may be negative). "softplus":
-#: log(1 + exp(x)), smooth and positive, with a non-zero gradient everywhere.
+#: "none" (default from 0.11.0): x unchanged; a negative prediction is flagged after the fit (sheet "Prediction
+#: Check"). "clip" (the default up to 0.10.0): max(0, x), whose gradient is 0 where x < 0, so a site predicted below
+#: zero does not move; on the reference inputs this blocks the optimum that "none" reaches (where no prediction is
+#: negative and clip has the identical objective). "softplus": log(1 + exp(x)), smooth and positive.
 PREDICTION_TRANSFORMS = ("clip", "none", "softplus")
+#: The default transform.
+DEFAULT_PREDICTION_TRANSFORM = "none"
 
 
-def apply_prediction_transform(pred, transform="clip"):
+def apply_prediction_transform(pred, transform=DEFAULT_PREDICTION_TRANSFORM):
     """Apply the prediction transform to the summed prediction.
 
     Args:
@@ -45,7 +48,7 @@ def _objective(params, P_init, t_max, n,
                gene_alpha_starts, gene_kinase_counts, gene_kinase_idx,
                total_alpha, kinase_beta_starts, kinase_beta_counts,
                K_data, K_indices, K_indptr,
-               time_weights, loss_flag, prediction_transform="clip"):
+               time_weights, loss_flag, prediction_transform=DEFAULT_PREDICTION_TRANSFORM):
     """Compute the loss between observed and predicted site series.
 
     The prediction for site ``i`` is ``clip(sum_k alpha_ik * sum_j beta_kj * X_kj(t), 0)``, where
@@ -172,11 +175,11 @@ def _objective(params, P_init, t_max, n,
 
 def _estimated_series(params, t_max, n, gene_alpha_starts, gene_kinase_counts, gene_kinase_idx,
                       total_alpha, kinase_beta_starts, kinase_beta_counts,
-                      K_data, K_indices, K_indptr, prediction_transform="clip"):
+                      K_data, K_indices, K_indptr, prediction_transform=DEFAULT_PREDICTION_TRANSFORM):
     """Predict the site time series from a parameter vector.
 
     Uses the same model as ``_objective``: ``transform(sum_k alpha_ik * sum_j beta_kj * X_kj(t))``, with the
-    transform ``prediction_transform`` (default ``"clip"``: ``max(0, x)``).
+    transform ``prediction_transform`` (default ``"none"``).
 
     Args:
         params (array): Flat parameter vector: all alpha values, then all beta values.
@@ -249,7 +252,7 @@ def _estimated_series(params, t_max, n, gene_alpha_starts, gene_kinase_counts, g
 
 def _objective_wrapper(params, P_init_dense, t_max, gene_alpha_starts, gene_kinase_counts,
                        gene_kinase_idx, total_alpha, kinase_beta_starts, kinase_beta_counts,
-                       K_data, K_indices, K_indptr, time_weights, loss_type, prediction_transform="clip"):
+                       K_data, K_indices, K_indptr, time_weights, loss_type, prediction_transform=DEFAULT_PREDICTION_TRANSFORM):
     """Evaluate the objective for a named loss type.
 
     Maps ``loss_type`` to the loss flag of ``_objective`` and uses the number of sites as divisor.

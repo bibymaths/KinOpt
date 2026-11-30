@@ -21,7 +21,7 @@ out_file = "kinopt_results.xlsx"
 n_starts = {n_starts}
 jitter_scale = 0.10
 start_seed = 20260115
-prediction_transform = "clip"
+prediction_transform = "none"
 
 [kinopt.modes.local]
 method = "scipy-slsqp"

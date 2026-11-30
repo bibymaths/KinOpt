@@ -14,7 +14,7 @@ const LABELS = {
   report: 'HTML report and folders',
 };
 const HELP = {
-  prediction_transform: 'clip = max(0, x) (default, as up to 0.10.0); none = x; softplus = log(1 + exp(x))',
+  prediction_transform: 'none = x (default; negative predictions are flagged); clip = max(0, x) (default up to 0.10.0); softplus = log(1 + exp(x))',
   n_starts: 'starts of the multistart; the best feasible one is kept',
   loss_type: 'weighted is the default objective',
 };
@@ -22,6 +22,7 @@ const TABLES = [
   ['metrics', 'Objective and metrics'], ['convergence', 'Convergence'], ['multistart', 'Starts'],
   ['constraint_checks', 'Constraint checks'], ['edge_weights', 'α (kinase weights)'],
   ['regulator_weights', 'β (component weights)'], ['kkt_conditions', 'KKT'], ['kkt_multipliers', 'KKT multipliers'],
+  ['prediction_check', 'Negative predictions'],
 ];
 
 const state = { step: 'inputs', uploaded: {}, validated: false, defaults: null, settings: {}, run: null,
@@ -285,6 +286,7 @@ async function loadResults() {
     ['Starts converged', `${conv.filter((x) => x[3]).length} of ${conv.length}`],
     ['Constraint checks passed', `${cons.filter((x) => x[4]).length} of ${cons.length}`],
     ['KKT conditions passed', `${kkt.filter((x) => x[3]).length} of ${kkt.length}`],
+    ['Sites with a negative prediction', metrics['Sites with a negative prediction']],
   ].map(([k, v]) => el('div', { class: 'stat' }, el('div', { class: 'k' }, k), el('div', { class: 'v' }, fmt(v)))));
   const dl = $('#download');
   dl.href = `/api/bundle?run=${encodeURIComponent(r.run)}&token=${encodeURIComponent(TOKEN)}`;

@@ -80,6 +80,12 @@ TABLES = {
                         "constraint) and active lower/upper bounds.",
                         "columns": [c("kind", S, description="equality, lower or upper"), c("index", I),
                                     c("label", S), c("value", F)]},
+    "prediction_check": {"core": False, "description": "Per site: the smallest summed prediction (before the "
+                         "prediction transform; the fitted prediction itself with the default \"none\") and the "
+                         "time points where it is negative. A negative phosphorylation level is not meaningful, so "
+                         "a flagged site should be inspected.",
+                         "columns": SITE + [c("min_prediction", F, True), c("negative_points", I),
+                                            c("negative", B, description="negative at any time point")]},
     "reconstruction": {"core": False, "description": "Check that Estimated is reproduced from input1, α, β and the "
                        "prediction transform (each kinase's own series).",
                        "columns": SITE + [c("max_abs_error", F, True), c("tolerance", F), c("reproduced", B)]},

@@ -43,7 +43,7 @@ CHOICES = {
     "init_strategy": ["hybrid", "jitter", "uniform"],
 }
 _RESULT_TABLES = ["metrics", "convergence", "multistart", "constraint_checks", "edge_weights", "regulator_weights",
-                  "kkt_conditions", "kkt_multipliers"]
+                  "kkt_conditions", "kkt_multipliers", "prediction_check"]
 
 
 class PathError(ValueError):
