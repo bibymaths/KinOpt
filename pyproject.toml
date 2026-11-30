@@ -1,0 +1,57 @@
+# Package metadata for the PyPI distribution `kinopt` (built by the release workflow, .github/workflows/publish.yml).
+# Development environments and their dependencies are managed by Pixi in pixi.toml.
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kinopt"
+version = "0.10.0"
+description = "Optimization-based estimation of cumulative kinase effects on substrate phosphorylation, including the effect of kinase autophosphorylation on its own activity."
+readme = "README.md"
+license = "BSD-3-Clause"
+license-files = ["LICENSE", "LICENSE-docs.md", "THIRD_PARTY.md"]
+authors = [{ name = "Abhinav Mishra" }]
+requires-python = ">=3.12"
+dependencies = [
+    "numpy",
+    "pandas",
+    "scipy",
+    "scikit-learn",
+    "statsmodels",
+    "jax",
+    "jaxlib",
+    "jaxopt",
+    "matplotlib",
+    "seaborn",
+    "plotly",
+    "openpyxl",
+    "adjustText",
+    "joblib",
+]
+keywords = ["phosphorylation", "kinase", "phosphoproteomics", "time series", "constrained optimization", "systems biology"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+]
+
+[project.urls]
+Homepage = "https://github.com/bibymaths/KinOpt"
+Documentation = "https://bibymaths.github.io/KinOpt/"
+Changelog = "https://github.com/bibymaths/KinOpt/blob/main/docs/CHANGELOG.md"
+"Release notes" = "https://github.com/bibymaths/KinOpt/tree/main/release-notes"
+Issues = "https://github.com/bibymaths/KinOpt/issues"
+
+[project.scripts]
+kinopt-local = "kinopt.local.__main__:main"
+
+[tool.setuptools]
+py-modules = ["config_loader"]
+
+[tool.setuptools.packages.find]
+include = ["kinopt", "kinopt.*"]

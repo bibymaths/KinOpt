@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Check that a release tag can be published: the tag, pixi.toml, CITATION.cff and .zenodo.json name the same
-version, release-notes/<tag>.md exists without TODO, and docs/CHANGELOG.md has a section for the version.
+"""Check that a release tag can be published: the tag, pixi.toml, pyproject.toml, CITATION.cff and .zenodo.json
+name the same version, release-notes/<tag>.md exists without TODO, and docs/CHANGELOG.md has a section for the version.
 
 Used by the release workflow (.github/workflows/publish.yml) and before tagging:
     pixi run check-release v0.10.0        # or: python scripts/check_release.py --current
@@ -23,6 +23,9 @@ def read_versions(root: Path) -> dict:
     versions = {}
     pixi = root / "pixi.toml"
     versions["pixi.toml"] = tomllib.loads(pixi.read_text()).get("workspace", {}).get("version") if pixi.exists() else None
+    pyproject = root / "pyproject.toml"
+    versions["pyproject.toml"] = (tomllib.loads(pyproject.read_text()).get("project", {}).get("version")
+                                  if pyproject.exists() else None)
     cff = root / "CITATION.cff"
     m = re.search(r'^version:\s*"?([^"\n]+?)"?\s*$', cff.read_text(), re.M) if cff.exists() else None
     versions["CITATION.cff"] = m.group(1) if m else None

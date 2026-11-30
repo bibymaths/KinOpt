@@ -98,6 +98,8 @@ changelog-latest = "git cliff --latest -o docs/CHANGELOG.md"
 # Before tagging: label the unreleased commits with the new version, e.g. `pixi run changelog-release v0.10.0`
 changelog-release = "git cliff -o docs/CHANGELOG.md --tag"
 check-release = "python scripts/check_release.py"
+# Package build for PyPI (sdist and wheel in dist/); run in the publish environment: pixi run -e publish build-package
+build-package = "python -m build"
 
 test = "PYTHONPATH=. pytest"
 test-cov = "PYTHONPATH=. pytest --cov=. --cov-report=term-missing"

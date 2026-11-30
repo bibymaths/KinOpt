@@ -1,25 +1,26 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/wordmark-dark.svg">
-    <img alt="KinOpt: kinase effects on phosphorylation" src="docs/assets/brand/wordmark-light.svg" width="520">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/bibymaths/KinOpt/main/docs/assets/brand/wordmark-dark.svg">
+    <img alt="KinOpt: kinase effects on phosphorylation" src="https://raw.githubusercontent.com/bibymaths/KinOpt/main/docs/assets/brand/wordmark-light.svg" width="520">
   </picture>
 </p>
 
 <p align="center">
+  <a href="https://pypi.org/project/kinopt/"><img alt="PyPI" src="https://img.shields.io/pypi/v/kinopt"></a>
   <a href="https://github.com/bibymaths/KinOpt/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/bibymaths/KinOpt?sort=semver"></a>
   <a href="https://github.com/bibymaths/KinOpt/actions/workflows/publish.yml"><img alt="Release workflow" src="https://github.com/bibymaths/KinOpt/actions/workflows/publish.yml/badge.svg"></a>
   <a href="https://github.com/bibymaths/KinOpt/actions/workflows/deploy-docs.yml"><img alt="Docs workflow" src="https://github.com/bibymaths/KinOpt/actions/workflows/deploy-docs.yml/badge.svg"></a>
   <a href="https://bibymaths.github.io/KinOpt/"><img alt="Documentation" src="https://img.shields.io/badge/docs-bibymaths.github.io%2FKinOpt-1f2a44"></a>
   <a href="https://pixi.sh"><img alt="Pixi" src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/prefix-dev/pixi/main/assets/badge/v0.json"></a>
   <img alt="Python 3.12" src="https://img.shields.io/badge/python-3.12-3a8fd6">
-  <a href="LICENSE"><img alt="License: BSD-3-Clause" src="https://img.shields.io/badge/license-BSD--3--Clause-c4692f"></a>
+  <a href="https://github.com/bibymaths/KinOpt/blob/main/LICENSE"><img alt="License: BSD-3-Clause" src="https://img.shields.io/badge/license-BSD--3--Clause-c4692f"></a>
   <!-- DOI badge: added after the first Zenodo release mints KinOpt's DOI -->
 </p>
 
 # KinOpt
 
-**Documentation:** <https://bibymaths.github.io/KinOpt/> · [Release notes](release-notes/) ·
-[Changelog](docs/CHANGELOG.md) · [Cite](CITATION.cff) · [Security](SECURITY.md) · [Terms of use](TERMS_OF_USE.md)
+**Documentation:** <https://bibymaths.github.io/KinOpt/> · [Release notes](https://github.com/bibymaths/KinOpt/tree/main/release-notes) ·
+[Changelog](https://github.com/bibymaths/KinOpt/blob/main/docs/CHANGELOG.md) · [Cite](https://github.com/bibymaths/KinOpt/blob/main/CITATION.cff) · [Security](https://github.com/bibymaths/KinOpt/blob/main/SECURITY.md) · [Terms of use](https://github.com/bibymaths/KinOpt/blob/main/TERMS_OF_USE.md)
 
 KinOpt estimates the cumulative effect of kinases on the phosphorylation of their substrate sites from
 phosphoproteomics time series, including the effect of a kinase's own phosphorylation on its activity. For every
@@ -34,7 +35,16 @@ starts. KinOpt was split out of [PhosKinTime](https://github.com/bibymaths/phosk
 
 ## Install and run
 
-KinOpt uses [Pixi](https://pixi.sh):
+From PyPI:
+
+```bash
+pip install kinopt
+kinopt-local                   # or: python -m kinopt.local
+```
+
+Run it from a project folder that contains a `config.toml` (copy the
+[template from the repository](https://github.com/bibymaths/KinOpt/blob/main/config.toml)); KinOpt also takes its
+input and output folders from there. From a clone of the repository, with [Pixi](https://pixi.sh):
 
 ```bash
 pixi install
@@ -67,16 +77,16 @@ pixi run -e docs docs-build     # documentation (Zensical)
 pixi run check-release v0.10.0  # versions, changelog and release notes agree
 ```
 
-Releases: see [release-notes/README.md](release-notes/README.md).
+Releases: see [release-notes/README.md](https://github.com/bibymaths/KinOpt/blob/main/release-notes/README.md).
 
 ## Citation
 
-Cite KinOpt with the metadata in [CITATION.cff](CITATION.cff). Each release is archived on Zenodo with its own DOI.
+Cite KinOpt with the metadata in [CITATION.cff](https://github.com/bibymaths/KinOpt/blob/main/CITATION.cff). Each release is archived on Zenodo with its own DOI.
 
 ## License
 
-- **Code:** BSD-3-Clause, see [LICENSE](LICENSE).
-- **Documentation:** CC BY 4.0, see [LICENSE-docs.md](LICENSE-docs.md).
+- **Code:** BSD-3-Clause, see [LICENSE](https://github.com/bibymaths/KinOpt/blob/main/LICENSE).
+- **Documentation:** CC BY 4.0, see [LICENSE-docs.md](https://github.com/bibymaths/KinOpt/blob/main/LICENSE-docs.md).
 - **Third-party material** (wordmark font outlines under SIL OFL 1.1, cited figures, dependencies):
-  [THIRD_PARTY.md](THIRD_PARTY.md).
-- Research use and no warranty: [TERMS_OF_USE.md](TERMS_OF_USE.md). Reporting vulnerabilities: [SECURITY.md](SECURITY.md).
+  [THIRD_PARTY.md](https://github.com/bibymaths/KinOpt/blob/main/THIRD_PARTY.md).
+- Research use and no warranty: [TERMS_OF_USE.md](https://github.com/bibymaths/KinOpt/blob/main/TERMS_OF_USE.md). Reporting vulnerabilities: [SECURITY.md](https://github.com/bibymaths/KinOpt/blob/main/SECURITY.md).

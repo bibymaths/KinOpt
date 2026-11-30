@@ -69,9 +69,17 @@ overrides.
 
 ---
 
-## Running KinOpt
+## Installing and running KinOpt
 
-From the project root:
+From PyPI:
+
+```bash
+pip install kinopt
+kinopt-local
+```
+
+Run it from a project folder that contains a `config.toml` (copy the template from the repository). From a clone
+of the repository, in the project root:
 
 ```bash
 pixi run kinopt-local

@@ -1,7 +1,10 @@
-# Publish a GitHub release when a vX.Y.Z tag is pushed. Nothing is released unless the tag, pixi.toml,
-# CITATION.cff, .zenodo.json, the changelog and release-notes/<tag>.md agree, and the tests and the docs build pass.
-# Zenodo archives the release and mints a DOI when this repository is switched on in Zenodo's GitHub integration;
-# it reads .zenodo.json. PyPI publishing is not set up (there is no package build file).
+# Publish a release when a vX.Y.Z tag is pushed. Nothing is released unless the tag, pixi.toml, pyproject.toml,
+# CITATION.cff, .zenodo.json, the changelog and release-notes/<tag>.md agree, and the tests, the docs build and the
+# package build pass.
+#   release: GitHub release with the notes, source archives, sdist and wheel, CITATION.cff and SHA256SUMS. Zenodo
+#            archives it and mints a DOI (Zenodo's GitHub integration; metadata in .zenodo.json).
+#   pypi:    uploads the sdist and wheel to PyPI as `kinopt`, by trusted publishing (OIDC) from the GitHub
+#            environment `pypi`; no token is stored in the repository.
 name: release
 
 on:
@@ -28,7 +31,7 @@ jobs:
         with:
           pixi-version: latest
           cache: true
-          environments: dev docs
+          environments: dev docs publish
 
       - name: Versions, changelog and release notes agree
         run: pixi run -e dev python scripts/check_release.py "$GITHUB_REF_NAME"
@@ -42,13 +45,30 @@ jobs:
       - name: Docs build
         run: pixi run -e docs docs-build
 
+      - name: Build the package (sdist and wheel)
+        run: pixi run -e publish build-package
+
+      - name: Check the package
+        run: |
+          pixi run -e publish twine check dist/*
+          python3 -m venv /tmp/smoke
+          /tmp/smoke/bin/pip install --quiet dist/*.whl
+          mkdir -p /tmp/smoke-project && cp config.toml /tmp/smoke-project/
+          cd /tmp/smoke-project && /tmp/smoke/bin/python -c "import kinopt.local.optcon, kinopt.local.objfn, config_loader; print('installed package imports ok')"
+
+      - name: Keep the distributions for the PyPI job
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
       - name: Assemble release assets
         run: |
           name="KinOpt-${GITHUB_REF_NAME}"
           mkdir -p release_assets
           git archive --format=tar.gz --prefix="$name/" -o "release_assets/$name.tar.gz" "$GITHUB_REF_NAME"
           git archive --format=zip --prefix="$name/" -o "release_assets/$name.zip" "$GITHUB_REF_NAME"
-          cp CITATION.cff "release-notes/${GITHUB_REF_NAME}.md" release_assets/
+          cp CITATION.cff "release-notes/${GITHUB_REF_NAME}.md" dist/* release_assets/
           (cd release_assets && sha256sum * > SHA256SUMS)
 
       - name: Create the GitHub release
@@ -61,3 +81,21 @@ jobs:
             --title "KinOpt ${GITHUB_REF_NAME#v}" \
             --notes-file "release-notes/${GITHUB_REF_NAME}.md" \
             --verify-tag "${pre[@]}"
+
+  pypi:
+    name: Publish to PyPI
+    needs: release
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/kinopt
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+      - name: Upload to PyPI (trusted publishing)
+        uses: pypa/gh-action-pypi-publish@release/v1

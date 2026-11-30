@@ -11,6 +11,7 @@ spec.loader.exec_module(check_release)
 
 def _repo(tmp_path, version="1.2.0", notes="Highlights.\n", changelog_version=None):
     (tmp_path / "pixi.toml").write_text(f'[workspace]\nname = "kinopt"\nversion = "{version}"\n')
+    (tmp_path / "pyproject.toml").write_text(f'[project]\nname = "kinopt"\nversion = "{version}"\n')
     (tmp_path / "CITATION.cff").write_text(f'cff-version: 1.2.0\ntitle: "KinOpt"\nversion: "{version}"\n')
     (tmp_path / ".zenodo.json").write_text(json.dumps({"title": "KinOpt", "version": version}))
     (tmp_path / "release-notes").mkdir()
@@ -30,6 +31,12 @@ def test_version_mismatches_are_reported(tmp_path):
     problems = check_release.check(root, "v1.2.0")
     assert any(".zenodo.json" in p for p in problems)
     assert check_release.check(root, "v1.3.0")  # tag differs from every file
+
+
+def test_pyproject_version_must_match(tmp_path):
+    root = _repo(tmp_path)
+    (root / "pyproject.toml").write_text('[project]\nname = "kinopt"\nversion = "1.1.9"\n')
+    assert any("pyproject.toml" in p for p in check_release.check(root, "v1.2.0"))
 
 
 def test_missing_or_unfinished_notes_and_changelog_are_reported(tmp_path):

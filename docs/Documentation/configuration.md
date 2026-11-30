@@ -1,6 +1,8 @@
 # Configuration Reference
 
-KinOpt reads `config.toml` at the repository root. `config_loader.load(mode, section)` merges the section with its
+KinOpt reads `config.toml` from the project root: the first folder with a `config.toml` above `config_loader.py`
+(a clone of the repository), otherwise the first one above the working directory (an installed package, run from a
+project folder). Without one, KinOpt stops with an error. `config_loader.load(mode, section)` merges the section with its
 mode-specific overrides (`[kinopt.modes.local]`) and adds the `[paths]` table. `kinopt.local.config.constants`
 turns the result into module constants and command-line defaults.
 

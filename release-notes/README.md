@@ -9,10 +9,12 @@ known limitations. The commit-level history is in [`docs/CHANGELOG.md`](../docs/
 
 ## Preparing a release
 
-1. Set the version in `pixi.toml` (`[workspace] version`), `CITATION.cff` (`version`) and `.zenodo.json`
-   (`version`).
+1. Set the version in `pixi.toml` (`[workspace] version`), `pyproject.toml` (`[project] version`),
+   `CITATION.cff` (`version`) and `.zenodo.json` (`version`).
 2. Write `release-notes/vX.Y.Z.md`.
 3. Label the unreleased commits in the changelog: `pixi run changelog-release vX.Y.Z`.
-4. Check: `pixi run check-release vX.Y.Z` and `pixi run -e dev test`; commit.
+4. Check: `pixi run check-release vX.Y.Z`, `pixi run -e dev test` and `pixi run -e publish build-package`
+   (then remove `dist/`); commit.
 5. Tag and push the tag (`git tag vX.Y.Z && git push origin vX.Y.Z`). The workflow checks, tests, builds the docs
-   and creates the GitHub release; Zenodo archives it and mints the DOI.
+   and the package, creates the GitHub release (Zenodo archives it and mints the DOI), and publishes the package
+   to PyPI from the `pypi` environment (trusted publishing). A version can be uploaded to PyPI only once.
