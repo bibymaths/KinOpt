@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Generate the KinOpt marks (SVG) in docs/assets/brand/. Dev only: needs fontTools (in the pixi env).
 
-The mark follows the BioVisForge visual language used by PhosKinTime-Vis (navy tile, drafting grid,
-copper forge gear) with KinOpt's subject inside: three kinases feeding one phosphosite through
-edges whose widths stand for the alpha weights, above a fitted time course through observations.
+The mark shares the visual language of PhosKinTime-Vis (navy tile, drafting grid, copper gear), with
+KinOpt's subject inside: three kinases feeding one phosphosite through edges whose widths stand for
+the alpha weights, above a fitted time course through observations.
 The wordmark is outlined from PKV Sans Bold (PhosKinTime-Vis, derived from Noto Sans, SIL OFL 1.1),
 so it renders identically everywhere; the font itself is not copied into this repository.
 
@@ -27,6 +27,8 @@ OUT = ROOT / "docs" / "assets" / "brand"
 DEFAULT_FONT = ROOT.parent / "phoskintime-vis" / "src" / "assets" / "fonts" / "PKVSans-Bold.ttf"
 NAVY, NAVY_LINE, COPPER, COPPER_DARK = "#1f2a44", "#34415f", "#c4692f", "#8f4a22"
 ORANGE, AMBER, RED, TEAL, BLUE = "#ff9f1c", "#ffbf69", "#e71d36", "#2ec4b6", "#3a8fd6"
+# Second line of the wordmark: a neutral description (KinOpt lives at bibymaths/KinOpt).
+SUBTITLE = "Kinase effects on phosphorylation"
 
 
 def gear(cx, cy, outer, root, inner, teeth):
@@ -103,9 +105,9 @@ def svg(view_w, view_h, body, label):
 def wordmark(font, ink, accent, sub):
     a, wa = outline(font, "Kin", 96, 190, 108, ink)
     b, wb = outline(font, "Opt", 96, 190 + wa, 108, accent)
-    c, wc = outline(font, "BioVisForge", 40, 193, 158, sub)
+    c, wc = outline(font, SUBTITLE, 40, 193, 158, sub)
     icon = f'<g transform="scale({168 / 512})">{mark("w")}</g>'
-    return svg(round(max(190 + wa + wb, 193 + wc) + 8), 168, icon + a + b + c, "KinOpt by BioVisForge")
+    return svg(round(max(190 + wa + wb, 193 + wc) + 8), 168, icon + a + b + c, f"KinOpt: {SUBTITLE}")
 
 
 def rasters():
