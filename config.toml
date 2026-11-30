@@ -76,8 +76,9 @@ segment_points = [0, 3, 6, 9, 14]
 method = "scipy-slsqp"
 
 # Transform of the summed prediction, in the objective and in Estimated (issue #4):
-# clip (default; max(0, x), the behaviour up to 0.10.0) | none | softplus (log(1 + exp(x)), smooth and positive)
-prediction_transform = "clip"
+# none (default from 0.11.0; negative predictions are flagged per site in the sheet "Prediction Check")
+# | clip (max(0, x), the default up to 0.10.0) | softplus (log(1 + exp(x)), smooth and positive)
+prediction_transform = "none"
 
 # Seed for the starting values (alpha, beta) drawn before the multistart
 start_seed = 20260115

@@ -21,6 +21,8 @@ This changelog is generated from the Git history with [git-cliff](https://git-cl
 - **examples:** Generated synthetic example and the three use cases, tested
 - **api:** Run(quiet=True); the GUI greys out disabled buttons
 - **cli:** Kinopt run lists the allowed values of --method, --loss-type and --prediction-transform
+- Default prediction_transform "none"; negative predictions are flagged per site (**breaking**)
+- SLSQP converges to KKT points; a start is accepted only if it passes the KKT check (**breaking**)
 
 ### Fixed
 
@@ -30,12 +32,16 @@ This changelog is generated from the Git history with [git-cliff](https://git-cl
 - **optimality:** KKT multipliers by BVLS; the run also reports the estimated-multiplier verdict
 - **optimality:** Dual-feasibility residual never shows as -0
 - **notebooks:** Notebook 08 runs again and computes KKT conditions; new tutorial 10
+- **local:** Kinopt-local --help works without a config.toml; a run without one gets a clear error
+- **app:** A GUI run is quiet in the terminal and cleans up after itself
+- **cli:** End the console commands with a clean exit; no abort in native teardown (#13)
 
 ### Changed
 
 - No configuration read at import; explicit paths for library use
 - Remove scripts/ and app/; maintainer tools move to tools/ (**breaking**)
 - Remove the deprecated alias kinopt.optimality.KKT (**breaking**)
+- No default time grid in the code; time points come only from the configuration (**breaking**)
 
 ### Performance
 
@@ -45,6 +51,14 @@ This changelog is generated from the Git history with [git-cliff](https://git-cl
 
 - **citation:** KinOpt's Zenodo DOI in CITATION.cff, README and docs
 - Use cases, tutorials from the notebooks, GUI video, command line, run bundle schema
+- **changelog:** 0.11.0
+- **release-notes:** State the #5 change correctly: the "SSE" row changes meaning
+- **metrics:** The Summary row name in code formatting (it rendered as an HTML tag)
+- Prediction_transform none, convergence and acceptance, time points from the configuration
+- **app:** Re-record the video tutorial for 0.11.0's GUI
+- **release-notes:** 0.11.0 changes results: prediction_transform none, KKT acceptance, required time points
+- **changelog:** 0.11.0 with the release branch's changes
+- **release-notes:** The clean exit of the console commands (#13)
 
 ### Build and maintenance
 

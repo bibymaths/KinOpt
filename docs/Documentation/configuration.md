@@ -30,7 +30,7 @@ Use a new `results_dir` for each run: outputs in an existing folder are overwrit
 | `input1` | `input1.csv` | Time series: `GeneID`, `Psite` (empty for the protein row), `x1` … `x14` |
 | `input2` | `input2.csv` | Interactions: `GeneID`, `Psite`, `Kinase` (`{KIN1,KIN2}`) |
 | `out_file` | `kinopt_results.xlsx` | Results workbook name |
-| `time_points` | 14 points, 0–960 | Time grid in minutes (plots and reports) |
+| `time_points` | required (shipped: 14 points, 0–960) | Time of input1's columns `x1` … `x14` in minutes (plots, reports, analysis tables, run bundle). There is no default in the code: a configuration without `time_points` stops with an error |
 | `lower_bound`, `upper_bound` | -4.0, 4.0 | Bounds of β (α is always between 0 and 1) |
 | `loss_type` | `weighted` | `base`, `weighted`, `softl1`, `cauchy` or `arctan` (see [Metrics](metrics.md)) |
 | `estimate_missing_kinases` | `true` | Keep interactions whose kinase is missing from input1; with `false` they are dropped. A kinase without any input1 series stops the run with an error |
@@ -38,7 +38,7 @@ Use a new `results_dir` for each run: outputs in an existing folder are overwrit
 | `split_point` | 9 | Split for `temporal` scaling |
 | `segment_points` | `[0, 3, 6, 9, 14]` | Segments for `segmented` scaling |
 | `method` | `scipy-slsqp` | Solver (see below) |
-| `prediction_transform` | `clip` | Transform of the summed prediction, in the objective and in Estimated: `clip` (max(0, x), the behaviour up to 0.10.0), `none` (x) or `softplus` (log(1 + exp(x)), smooth and positive). Recorded in the Summary sheet, `run_config.json` and the run bundle ([issue #4](https://github.com/bibymaths/KinOpt/issues/4)) |
+| `prediction_transform` | `none` | Transform of the summed prediction, in the objective and in Estimated: `none` (x; default from 0.11.0), `clip` (max(0, x), the default up to 0.10.0) or `softplus` (log(1 + exp(x)), smooth and positive). Sites whose fitted prediction is negative are flagged. Recorded in the Summary sheet, `run_config.json` and the run bundle; see [why](kinopt/README.md#model) ([issue #4](https://github.com/bibymaths/KinOpt/issues/4)) |
 | `start_seed` | 20260115 | Seed of the starting values (α, β) |
 | `n_starts` | 64 | Number of multistart starts (10 if the key is absent) |
 | `jitter_scale` | 0.10 | Jitter of the starting values as a fraction of each bound's span (0.20 if absent) |
@@ -85,7 +85,7 @@ directory (in a clone, the repository's). `kinopt run` takes the same settings w
 | `--estimate_missing_kinases yes/no` | See `estimate_missing_kinases` |
 | `--scaling_method`, `--split_point`, `--segment_points` | Scaling of the time series |
 | `--method` | Any method in the table above (aliases: `l-bfgs-b`, `lbfgs-b`, `projected_gradient`, `nonnegative`, `lbfgs-unconstrained`). The same names are accepted in `config.toml`; any other name stops with an error |
-| `--prediction_transform` | `clip`, `none` or `softplus` |
+| `--prediction_transform` | `none` (default), `clip` or `softplus` |
 | `--copy_to_ode_data_dir` | Also copy the workbook into `paths.ode_data_dir` (it may overwrite the workbook there). Off by default |
 
 ---

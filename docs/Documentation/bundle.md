@@ -167,7 +167,9 @@ One row per start of the multistart.
 | `objective` | float64 | yes |  |  |
 | `success` | bool | no |  | the solver converged |
 | `residual` | float64 | yes |  | largest \|Σα−1\|, \|Σβ−1\| or bound violation |
-| `accepted` | bool | no |  | success and residual <= 1e-10 |
+| `kkt_stationarity` | float64 | yes |  | relative KKT stationarity residual (SLSQP's multipliers) |
+| `kkt_passed` | bool | no |  | the KKT conditions pass (default tolerances) |
+| `accepted` | bool | no |  | success, residual <= 1e-10 and kkt_passed |
 | `selected` | bool | no |  | the start written to the workbook |
 
 ### `tables/metrics.parquet` (core)
@@ -243,6 +245,18 @@ Lagrange multipliers: equality (one per sum-to-one constraint) and active lower/
 | `index` | int64 | no |  |  |
 | `label` | string | no |  |  |
 | `value` | float64 | no |  |  |
+
+### `tables/prediction_check.parquet`
+
+Per site: the smallest summed prediction (before the prediction transform; the fitted prediction itself with the default "none") and the time points where it is negative. A negative phosphorylation level is not meaningful, so a flagged site should be inspected.
+
+| Column | dtype | Nullable | Unit | Description |
+|---|---|---|---|---|
+| `protein` | string | no |  | protein of the phosphosite (input2 GeneID) |
+| `psite` | string | yes |  | phosphosite (input2 Psite) |
+| `min_prediction` | float64 | yes |  |  |
+| `negative_points` | int64 | no |  |  |
+| `negative` | bool | no |  | negative at any time point |
 
 ### `tables/reconstruction.parquet`
 

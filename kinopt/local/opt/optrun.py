@@ -26,6 +26,13 @@ MAXITER = 200000
 # Weight of the quadratic constraint penalty in the JAXopt methods.
 PENALTY_WEIGHT = 1e4
 SLSQP_MAXITER = 20000  # as in the SciPy SLSQP backend of phoskintime@6eb04fa
+#: SLSQP's stopping tolerance on the change of the objective. With SciPy's default (1e-6) and finite-difference
+#: gradients SLSQP stopped while the KKT stationarity residual was still about 2e-4; with the exact gradient and this
+#: tolerance it reaches about 1e-7 (see the documentation, "Convergence and acceptance").
+SLSQP_FTOL = 1e-12
+#: Acceptance of a start: converged, every constraint residual and bound violation at most ACCEPT_RESIDUAL, and the
+#: KKT conditions pass (kinopt.optimality.kkt_diagnostics, default tolerances).
+ACCEPT_RESIDUAL = 1e-10
 
 
 #: How the SLSQP path evaluates sum-to-one constraints given as ``SumToOne`` objects: "jit" (one vector function
@@ -70,8 +77,8 @@ def _slsqp_constraints(constraints):
 def _run_scipy_slsqp(obj_fun, params_initial, bounds, constraints):
     """Minimize with SciPy SLSQP, treating the equality constraints and bounds as hard constraints.
 
-    This is the method used for the shipped KinOpt workbook. The objective is the same JAX function,
-    jitted; SciPy computes the gradients by finite differences.
+    The objective is the same JAX function, jitted, and SLSQP gets its exact gradient (``jax.grad``, jitted); the
+    stopping tolerance is ``SLSQP_FTOL``. After the fit, the KKT conditions are evaluated with SLSQP's multipliers.
 
     Args:
         obj_fun (callable): Objective function of the parameter vector.
@@ -81,17 +88,23 @@ def _run_scipy_slsqp(obj_fun, params_initial, bounds, constraints):
 
     Returns:
         tuple: ``(res, x)``. ``res`` is the SciPy ``OptimizeResult`` with ``fun`` re-evaluated at ``x``
-        and two added fields: ``constr_violation`` (sum of squared equality residuals plus squared bound
-        violations) and ``maxcv`` (largest absolute residual or bound violation). ``x`` is the solution
+        and added fields: ``constr_violation`` (sum of squared equality residuals plus squared bound
+        violations), ``maxcv`` (largest absolute residual or bound violation), ``kkt_stationarity`` and
+        ``kkt_passed`` (the KKT verdict with SLSQP's multipliers). ``x`` is the solution
         as a float64 NumPy array.
     """
     obj_jit = jax.jit(obj_fun)
+    grad_jit = jax.jit(jax.grad(obj_fun))
 
     def f(x):
         return float(obj_jit(jnp.asarray(x, dtype=jnp.float64)))
 
-    res = minimize(f, np.asarray(params_initial, dtype=np.float64), method="SLSQP",
-                   bounds=bounds, constraints=_slsqp_constraints(constraints), options={"maxiter": SLSQP_MAXITER})
+    def jac(x):
+        return np.asarray(grad_jit(jnp.asarray(x, dtype=jnp.float64)), dtype=np.float64)
+
+    res = minimize(f, np.asarray(params_initial, dtype=np.float64), method="SLSQP", jac=jac,
+                   bounds=bounds, constraints=_slsqp_constraints(constraints),
+                   options={"maxiter": SLSQP_MAXITER, "ftol": SLSQP_FTOL})
     x = np.asarray(res.x, dtype=np.float64)
     eq = np.array([float(c["fun"](x)) for c in constraints if c.get("type", "eq") == "eq"])
     lb = np.array([b[0] for b in bounds], dtype=np.float64)
@@ -102,6 +115,17 @@ def _run_scipy_slsqp(obj_fun, params_initial, bounds, constraints):
     res.maxcv = float(max(np.max(np.abs(eq), initial=0.0), np.max(bound_violation, initial=0.0)))
     res.fun = f(x)
     res.success = bool(res.success)
+    # KKT verdict of this start, with SLSQP's own multipliers (kinopt.optimality.kkt_diagnostics).
+    res.kkt_stationarity, res.kkt_passed = np.nan, False
+    try:
+        from kinopt.optimality.kkt_diagnostics import constraint_matrix, kkt_diagnostics
+        eqs = [c for c in constraints if c.get("type", "eq") == "eq"]
+        A, b = constraint_matrix(eqs, len(x))
+        report = kkt_diagnostics(jac(x), x, A, b, lb, ub, solver_multipliers=getattr(res, "multipliers", None))
+        res.kkt_stationarity = float(report.conditions.set_index("condition").loc["stationarity", "residual"])
+        res.kkt_passed = bool(report.passed)
+    except (AttributeError, TypeError, ValueError):  # constraints that are not KinOpt's sum-to-one groups
+        pass
     return res, x
 
 
@@ -359,6 +383,10 @@ class StartOutcome:
         success: Success flag of the result.
         constr_violation: Constraint violation of the result (sum of squared residuals).
         runtime_s: Wall-clock time of the optimization in seconds.
+        max_residual: Largest constraint residual or bound violation.
+        kkt_stationarity: Relative KKT stationarity residual (NaN if not evaluated).
+        kkt_passed: The KKT conditions pass (``kinopt.optimality.kkt_diagnostics``).
+        accepted: ``success``, ``max_residual <= ACCEPT_RESIDUAL`` and ``kkt_passed``.
     """
     start_id: int
     seed: int
@@ -368,6 +396,10 @@ class StartOutcome:
     success: bool
     constr_violation: float
     runtime_s: float
+    max_residual: float = float("nan")
+    kkt_stationarity: float = float("nan")
+    kkt_passed: bool = False
+    accepted: bool = False
 
 
 def _get_attr(x, name, default=None):
@@ -507,7 +539,14 @@ def _run_one_start(start_id, seed, obj_fun, params_initial, opt_method, bounds, 
     success = _extract_success(result)
     cv = _extract_constr_violation(result)
 
-    logger.info(f"[Start {start_id}] fun={fun:.6g} cv={cv:.3g} success={success} runtime={runtime_s:.2f}s")
+    max_residual = float(_get_attr(result, "maxcv", np.nan))
+    kkt_stationarity = float(_get_attr(result, "kkt_stationarity", np.nan))
+    kkt_passed = bool(_get_attr(result, "kkt_passed", False))
+    accepted = bool(success and max_residual <= ACCEPT_RESIDUAL and kkt_passed)
+
+    logger.info(f"[Start {start_id}] fun={fun:.6g} cv={cv:.3g} success={success} kkt_stationarity="
+                f"{kkt_stationarity:.2g} kkt={'pass' if kkt_passed else 'fail'} accepted={accepted} "
+                f"runtime={runtime_s:.2f}s")
 
     return StartOutcome(
         start_id=start_id,
@@ -517,8 +556,53 @@ def _run_one_start(start_id, seed, obj_fun, params_initial, opt_method, bounds, 
         fun=fun,
         success=success,
         constr_violation=cv,
-        runtime_s=runtime_s
+        runtime_s=runtime_s,
+        max_residual=max_residual,
+        kkt_stationarity=kkt_stationarity,
+        kkt_passed=kkt_passed,
+        accepted=accepted,
     )
+
+
+def select_start(outcomes, prefer_feasible=True, logger=None):
+    """Select the start whose solution is reported.
+
+    The accepted starts (converged, constraint residuals at most ``ACCEPT_RESIDUAL``, KKT conditions passed) come
+    first: the one with the lowest objective (then the lowest start id) is selected. If no start is accepted, a
+    warning is logged and the earlier rule applies: with ``prefer_feasible`` (feasible means
+    ``constr_violation <= CONSTRAINT_TOL``), feasible before infeasible, successful before unsuccessful, then the
+    lowest objective (feasible) or the smallest violation (infeasible), then the runtime; without it, the lowest
+    objective, then success, violation and runtime.
+
+    Args:
+        outcomes (list of StartOutcome): Every start.
+        prefer_feasible (bool): Rank feasible starts first in the fallback rule.
+        logger (logging.Logger | None): Receives the warning when no start is accepted.
+
+    Returns:
+        StartOutcome: The selected start.
+    """
+    accepted = [o for o in outcomes if o.accepted]
+    if accepted:
+        return min(accepted, key=lambda o: (o.fun, o.start_id))
+    if logger:
+        logger.warning(f"No start passed the acceptance rule (converged, residuals <= {ACCEPT_RESIDUAL:g}, KKT "
+                       "conditions passed); selecting by the objective among the feasible starts.")
+
+    def key(o: StartOutcome):
+        feasible = (o.constr_violation <= CONSTRAINT_TOL)
+        if prefer_feasible:
+            # Among feasible starts the objective decides; violation only orders infeasible starts
+            return (
+                0 if feasible else 1,  # feasible first
+                0 if o.success else 1,  # converged/successful first
+                o.fun if feasible else o.constr_violation,
+                o.constr_violation if feasible else o.fun,
+                o.runtime_s  # then runtime
+            )
+        return (o.fun, 0 if o.success else 1, o.constr_violation, o.runtime_s)
+
+    return min(outcomes, key=key)
 
 
 def multistart_run_optimization(obj_fun, params_initial, opt_method, bounds, constraints,
@@ -531,15 +615,9 @@ def multistart_run_optimization(obj_fun, params_initial, opt_method, bounds, con
     (``_sample_initial``), so every start, including the first, is a perturbed or random point.
     Starts run with joblib (``loky`` backend).
 
-    Selection with ``prefer_feasible`` (feasible means ``constr_violation <= CONSTRAINT_TOL``):
-
-    1. Feasible starts before infeasible ones.
-    2. Successful starts before unsuccessful ones.
-    3. Feasible: lowest objective, then smallest violation. Infeasible: smallest violation, then lowest
-       objective.
-    4. Shortest runtime.
-
-    Without ``prefer_feasible``: lowest objective, then success, then smallest violation, then runtime.
+    The selected start is the accepted start with the lowest objective (``select_start``): converged, every
+    constraint residual at most ``ACCEPT_RESIDUAL`` and the KKT conditions passed. If no start is accepted, a
+    warning is logged and the feasible start with the lowest objective is selected (see ``select_start``).
 
     Args:
         obj_fun (callable): Objective function of the parameter vector.
@@ -552,7 +630,7 @@ def multistart_run_optimization(obj_fun, params_initial, opt_method, bounds, con
         base_seed (int): Seed of the first start.
         init_strategy (str): Sampling strategy: ``"jitter"``, ``"uniform"`` or ``"hybrid"``.
         jitter_scale (float): Jitter standard deviation as a fraction of each bound's span.
-        prefer_feasible (bool): Rank feasible starts first (see above).
+        prefer_feasible (bool): Rank feasible starts first in the fallback rule (see ``select_start``).
         logger (logging.Logger): Logger for the multistart summary lines; ``None`` disables them.
         progress (callable | None): Called as ``progress(done, total, outcome)`` each time a start finishes.
 
@@ -579,28 +657,14 @@ def multistart_run_optimization(obj_fun, params_initial, opt_method, bounds, con
         if progress is not None:
             progress(len(outcomes), n_starts, outcome)
     outcomes.sort(key=lambda o: o.start_id)
-
-    def key(o: StartOutcome):
-        feasible = (o.constr_violation <= CONSTRAINT_TOL)
-        if prefer_feasible:
-            # Among feasible starts the objective decides; violation only orders infeasible starts
-            return (
-                0 if feasible else 1,  # feasible first
-                0 if o.success else 1,  # converged/successful first
-                o.fun if feasible else o.constr_violation,
-                o.constr_violation if feasible else o.fun,
-                o.runtime_s  # then runtime
-            )
-        return (o.fun, 0 if o.success else 1, o.constr_violation, o.runtime_s)
-
-    best = min(outcomes, key=key)
-
+    best = select_start(outcomes, prefer_feasible=prefer_feasible, logger=logger)
     if logger:
-        best_feas = best.constr_violation <= CONSTRAINT_TOL
+        n_acc = sum(o.accepted for o in outcomes)
         logger.info(
             f"[Multistart] Best start={best.start_id} seed={best.seed} "
-            f"fun={best.fun:.6g} cv={best.constr_violation:.3g} "
-            f"success={best.success} feasible={best_feas} runtime={best.runtime_s:.2f}s"
+            f"fun={best.fun:.6g} cv={best.constr_violation:.3g} success={best.success} "
+            f"kkt={'pass' if best.kkt_passed else 'fail'} accepted={best.accepted} "
+            f"({n_acc} of {len(outcomes)} starts accepted) runtime={best.runtime_s:.2f}s"
         )
 
     return best.result, best.optimized_params, outcomes

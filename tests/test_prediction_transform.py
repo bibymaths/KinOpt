@@ -1,4 +1,4 @@
-"""prediction_transform (issue #4): clip (default, the previous behaviour), none, softplus; same in objective and
+"""prediction_transform (issue #4): none (default from 0.11.0), clip (the behaviour up to 0.10.0), softplus; same in objective and
 Estimated."""
 from functools import partial
 
@@ -35,10 +35,26 @@ def _setup():
     return m, common
 
 
-def test_clip_is_the_default_and_unchanged():
+def test_none_is_the_default_everywhere():
+    from kinopt import api
+    from kinopt.local.objfn.minfn import DEFAULT_PREDICTION_TRANSFORM
+    assert DEFAULT_PREDICTION_TRANSFORM == "none"
     m, common = _setup()
     x = np.random.default_rng(0).uniform(-1, 1, m.n_params)
-    assert float(objective_wrapper(x, **common)) == float(objective_wrapper(x, **common, prediction_transform="clip"))
+    assert float(objective_wrapper(x, **common)) == float(objective_wrapper(x, **common, prediction_transform="none"))
+    import dataclasses
+    assert {f.name: f.default for f in dataclasses.fields(api.RunConfig)}["prediction_transform"] == "none"
+    import tomllib
+    from pathlib import Path
+    cfg = tomllib.loads((Path(__file__).resolve().parents[1] / "config.toml").read_text())
+    assert cfg["kinopt"]["prediction_transform"] == "none"
+
+
+def test_clip_is_unchanged_from_0_10():
+    m, common = _setup()
+    x = np.random.default_rng(0).uniform(-1, 1, m.n_params)
+    clipped = float(objective_wrapper(x, **common, prediction_transform="clip"))
+    assert np.isfinite(clipped)
 
 
 def _negative_point(m):

@@ -52,7 +52,10 @@ TABLES = {
                    "columns": [c("start", I), c("seed", I), c("objective", F, True),
                                c("success", B, description="the solver converged"),
                                c("residual", F, True, description="largest |Σα−1|, |Σβ−1| or bound violation"),
-                               c("accepted", B, description="success and residual <= 1e-10"),
+                               c("kkt_stationarity", F, True, description="relative KKT stationarity residual "
+                                                                           "(SLSQP's multipliers)"),
+                               c("kkt_passed", B, description="the KKT conditions pass (default tolerances)"),
+                               c("accepted", B, description="success, residual <= 1e-10 and kkt_passed"),
                                c("selected", B, description="the start written to the workbook")]},
     "metrics": {"core": True, "description": "The workbook's Summary sheet: one row per metric (numeric value or "
                 "text).",
@@ -80,6 +83,12 @@ TABLES = {
                         "constraint) and active lower/upper bounds.",
                         "columns": [c("kind", S, description="equality, lower or upper"), c("index", I),
                                     c("label", S), c("value", F)]},
+    "prediction_check": {"core": False, "description": "Per site: the smallest summed prediction (before the "
+                         "prediction transform; the fitted prediction itself with the default \"none\") and the "
+                         "time points where it is negative. A negative phosphorylation level is not meaningful, so "
+                         "a flagged site should be inspected.",
+                         "columns": SITE + [c("min_prediction", F, True), c("negative_points", I),
+                                            c("negative", B, description="negative at any time point")]},
     "reconstruction": {"core": False, "description": "Check that Estimated is reproduced from input1, α, β and the "
                        "prediction transform (each kinase's own series).",
                        "columns": SITE + [c("max_abs_error", F, True), c("tolerance", F), c("reproduced", B)]},

@@ -16,9 +16,6 @@ import numpy as np
 from config_loader import load
 from kinopt.local.opt.methods import METHOD_ALIASES, METHODS
 
-DEFAULT_TIME_POINTS = [0.0, 0.5, 0.75, 1.0, 2.0, 4.0, 8.0, 16.0, 30.0, 60.0, 120.0, 240.0, 480.0, 960.0]
-
-
 @lru_cache(maxsize=1)
 def _values() -> dict:
     """Read config.toml once (on first use) and return the derived paths and defaults."""
@@ -41,7 +38,8 @@ def _values() -> dict:
         # Multistart settings; optional config keys, defaults are the values used before they existed.
         "N_STARTS": int(cfg.get("n_starts", 10)),
         "JITTER_SCALE": float(cfg.get("jitter_scale", 0.20)),
-        "TIME_POINTS": np.asarray(cfg.get("time_points", DEFAULT_TIME_POINTS), dtype=float),
+        # The time grid comes only from config.toml ([kinopt] time_points); None if missing (an error on use).
+        "TIME_POINTS": None if cfg.get("time_points") is None else np.asarray(cfg["time_points"], dtype=float),
     }
 
 
@@ -56,7 +54,11 @@ def __getattr__(name):
     any configuration.
     """
     if name in _LAZY_NAMES:
-        return _values()[name]
+        value = _values()[name]
+        if name == "TIME_POINTS" and value is None:
+            raise ValueError("config.toml has no [kinopt] time_points: list the time points of input1's columns "
+                             "x1, x2, ... (in minutes)")
+        return value
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
@@ -164,9 +166,9 @@ def parse_args_namespace(argv=None):
         "--prediction_transform",
         type=str,
         choices=["clip", "none", "softplus"],
-        default=str(_CFG.get("prediction_transform", "clip")),
-        help="Transform of the prediction in the objective and in Estimated: clip (max(0, x), default), none or "
-             "softplus.",
+        default=str(_CFG.get("prediction_transform", "none")),
+        help="Transform of the prediction in the objective and in Estimated: none (default), clip (max(0, x), the "
+             "default up to 0.10.0) or softplus.",
     )
 
     parser.add_argument(

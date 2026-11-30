@@ -156,10 +156,22 @@
           "description": "largest |Σα−1|, |Σβ−1| or bound violation"
         },
         {
+          "name": "kkt_stationarity",
+          "dtype": "float64",
+          "nullable": true,
+          "description": "relative KKT stationarity residual (SLSQP's multipliers)"
+        },
+        {
+          "name": "kkt_passed",
+          "dtype": "bool",
+          "nullable": false,
+          "description": "the KKT conditions pass (default tolerances)"
+        },
+        {
           "name": "accepted",
           "dtype": "bool",
           "nullable": false,
-          "description": "success and residual <= 1e-10"
+          "description": "success, residual <= 1e-10 and kkt_passed"
         },
         {
           "name": "selected",
@@ -368,6 +380,40 @@
           "name": "value",
           "dtype": "float64",
           "nullable": false
+        }
+      ]
+    },
+    "prediction_check": {
+      "core": false,
+      "description": "Per site: the smallest summed prediction (before the prediction transform; the fitted prediction itself with the default \"none\") and the time points where it is negative. A negative phosphorylation level is not meaningful, so a flagged site should be inspected.",
+      "columns": [
+        {
+          "name": "protein",
+          "dtype": "string",
+          "nullable": false,
+          "description": "protein of the phosphosite (input2 GeneID)"
+        },
+        {
+          "name": "psite",
+          "dtype": "string",
+          "nullable": true,
+          "description": "phosphosite (input2 Psite)"
+        },
+        {
+          "name": "min_prediction",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "negative_points",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "negative",
+          "dtype": "bool",
+          "nullable": false,
+          "description": "negative at any time point"
         }
       ]
     },

@@ -14,7 +14,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from kinopt.analysis.network import DEFAULT_TIME_POINTS, _PSITE, _find_col
+from kinopt.analysis.network import _PSITE, _find_col
 
 
 def frechet_distance(a, b) -> float:
@@ -78,7 +78,7 @@ def _bucket(v: float, q50: float, q90: float, q99: float):
     return "worst_1pct"
 
 
-def curve_similarity(observed: pd.DataFrame, estimated: pd.DataFrame, time_points=DEFAULT_TIME_POINTS, *,
+def curve_similarity(observed: pd.DataFrame, estimated: pd.DataFrame, time_points, *,
                      time_cols: list[str] | None = None, align: str = "key") -> pd.DataFrame:
     """Fréchet distance per site between the Observed and Estimated curves (script ``compute_frechet_per_row``).
 
@@ -91,7 +91,8 @@ def curve_similarity(observed: pd.DataFrame, estimated: pd.DataFrame, time_point
     Args:
         observed (pandas.DataFrame): Observed sheet (``GeneID`` or ``Gene``, ``Psite``, time columns).
         estimated (pandas.DataFrame): Estimated sheet (``Gene``, ``Psite``, time columns).
-        time_points (array-like | None): Time points (default KinOpt's grid, as the script's ``main``).
+        time_points (array-like | None): Time points in minutes, from the run's configuration (required; None
+            uses the column index).
         time_cols (list[str] | None): Curve columns; default: all numeric columns except the identifiers
             (script behaviour).
         align (str): ``"key"`` matches rows on (protein, psite); ``"position"`` pairs rows by order, as the

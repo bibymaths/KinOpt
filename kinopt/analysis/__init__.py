@@ -7,7 +7,6 @@ the function that now returns its data.
 """
 
 from kinopt.analysis.network import (
-    DEFAULT_TIME_POINTS,
     apply_transform,
     auc,
     bound_pressure,
@@ -36,7 +35,6 @@ __all__ = [
     "analysis_tables",
     "load_run",
     "network_readout",
-    "DEFAULT_TIME_POINTS",
     "apply_transform",
     "auc",
     "bound_pressure",

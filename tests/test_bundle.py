@@ -35,7 +35,7 @@ def test_round_trip(results, tmp_path):
     assert rep.ok, rep.errors
     m = json.loads((b / "manifest.json").read_text())
     assert m["bundle_schema"] == "1.0" and m["producer"]["kinopt_version"]
-    assert m["config"]["prediction_transform"] == "clip" and m["seeds"]["start_seed"] == 20260115
+    assert m["config"]["prediction_transform"] == "none" and m["seeds"]["start_seed"] == 20260115
     assert {i["name"]: i["sha256"] for i in m["inputs"]} == {"input1": _sha(results.input1),
                                                              "input2": _sha(results.input2)}
     # tables carry the workbook's numbers

@@ -48,9 +48,6 @@ from scipy.integrate import trapezoid
 EPS = 1e-12
 """Small constant of both sources (time normalization, shares, renormalisation)."""
 
-DEFAULT_TIME_POINTS = (0.0, 0.5, 0.75, 1.0, 2.0, 4.0, 8.0, 16.0, 30.0, 60.0, 120.0, 240.0, 480.0, 960.0)
-"""Default KinOpt time grid in minutes (``[kinopt].time_points`` of ``config.toml``)."""
-
 TRANSFORMS = ("clip", "none", "softplus")
 
 _PROTEIN_ALPHA = ["Gene", "GeneID", "Protein"]
@@ -99,7 +96,7 @@ def _time_axis(time_points, normalize_time: bool) -> np.ndarray:
     return t / (t.max() + EPS) if normalize_time else t
 
 
-def auc(values, time_points=DEFAULT_TIME_POINTS, *, normalize_time: bool = True) -> float:
+def auc(values, time_points, *, normalize_time: bool = True) -> float:
     """Trapezoidal area under a curve, as ``_auc`` of both sources.
 
     Args:
@@ -113,13 +110,14 @@ def auc(values, time_points=DEFAULT_TIME_POINTS, *, normalize_time: bool = True)
     return float(trapezoid(np.asarray(values, dtype=np.float64), _time_axis(time_points, normalize_time)))
 
 
-def apply_transform(values, transform: str = "clip") -> np.ndarray:
+def apply_transform(values, transform: str = "none") -> np.ndarray:
     """Apply the output transform of the model to a summed signal.
 
     Args:
         values (array-like): Unclipped sum of contributions.
-        transform (str): ``"clip"`` (``max(0, x)``, the transform of ``kinopt.local``), ``"none"``, or
-            ``"softplus"`` (``log1p(exp(x))``, computed stably as ``logaddexp(0, x)``).
+        transform (str): ``"none"`` (default, the default of ``kinopt.local`` from 0.11.0), ``"clip"``
+            (``max(0, x)``, its default up to 0.10.0), or ``"softplus"`` (``log1p(exp(x))``, computed stably as
+            ``logaddexp(0, x)``).
 
     Returns:
         numpy.ndarray: Transformed values (NaN stays NaN).
@@ -149,7 +147,7 @@ def _windows(n_t: int, n_early: int, n_late: int) -> dict[str, np.ndarray]:
     return {"early": early, "mid": mid, "late": late}
 
 
-def time_windows(time_points=DEFAULT_TIME_POINTS, *, n_early: int = 4, n_late: int = 4) -> pd.DataFrame:
+def time_windows(time_points, *, n_early: int = 4, n_late: int = 4) -> pd.DataFrame:
     """Early / mid / late windows used for dominance, by time index.
 
     Early = first ``n_early`` points, late = last ``n_late`` points, mid = the rest; if nothing is left,
@@ -233,7 +231,7 @@ def _sum_rows(c: np.ndarray) -> np.ndarray:
     return np.nansum(c, axis=0)
 
 
-def _build(beta, series=None, time_points=DEFAULT_TIME_POINTS, *, alpha=None, observed=None,
+def _build(beta, series, time_points, *, alpha=None, observed=None,
            fallback_series=None, time_cols=None, normalize_time=True, min_alpha=0.0,
            beta_bound=4.0, bound_tol=1e-9) -> _Model:
     t = np.asarray(time_points, dtype=np.float64)
@@ -288,7 +286,7 @@ def _build(beta, series=None, time_points=DEFAULT_TIME_POINTS, *, alpha=None, ob
 # Kinase level
 # ----------------------------------------------------------------------------------------------
 
-def kinase_activity(beta: pd.DataFrame, series: pd.DataFrame, time_points=DEFAULT_TIME_POINTS, *,
+def kinase_activity(beta: pd.DataFrame, series: pd.DataFrame, time_points, *,
                     time_cols: list[str] | None = None, fallback_series: pd.DataFrame | None = None
                     ) -> pd.DataFrame:
     """Kinase activities ``a_k(t) = sum_j beta_kj * X_kj(t)`` ("latent A_j(t)" of the sources).
@@ -299,7 +297,7 @@ def kinase_activity(beta: pd.DataFrame, series: pd.DataFrame, time_points=DEFAUL
     Args:
         beta (pandas.DataFrame): Beta table (``Kinase``, ``Psite``, ``Beta``).
         series (pandas.DataFrame): input1 table (``GeneID``, ``Psite``, time columns).
-        time_points (array-like): Time points in minutes (default: KinOpt's 14-point grid).
+        time_points (array-like): Time points in minutes, from the run's configuration (no default).
         time_cols (list[str] | None): Time columns of the series tables (default ``x1`` ... ``xT``).
         fallback_series (pandas.DataFrame | None): Second series table, looked up when a (kinase, psite) is not
             in ``series``. The app looked kinase sites up in the Observed (or Estimated) sheet first and in
@@ -315,7 +313,7 @@ def kinase_activity(beta: pd.DataFrame, series: pd.DataFrame, time_points=DEFAUL
     return pd.DataFrame(rows, columns=["kinase", "time", "activity"])
 
 
-def kinase_site_detail(beta: pd.DataFrame, series: pd.DataFrame, time_points=DEFAULT_TIME_POINTS, *,
+def kinase_site_detail(beta: pd.DataFrame, series: pd.DataFrame, time_points, *,
                        time_cols: list[str] | None = None, fallback_series: pd.DataFrame | None = None,
                        normalize_time: bool = True, beta_bound=4.0, bound_tol: float = 1e-9) -> pd.DataFrame:
     """Per-Beta-site composition of each kinase activity (the app's ``latent_site_detail``).
@@ -330,7 +328,7 @@ def kinase_site_detail(beta: pd.DataFrame, series: pd.DataFrame, time_points=DEF
         beta_bound (float | tuple[float, float]): Beta bounds; a float ``b`` means ``(-b, b)`` (sources: 4.0).
         bound_tol (float): A Beta is at a bound if ``beta <= lower + tol`` or ``beta >= upper - tol``
             (sources: ``|beta| >= bound - tol`` with tol 1e-9).
-        time_points (array-like): Time points in minutes (default: KinOpt's 14-point grid).
+        time_points (array-like): Time points in minutes, from the run's configuration (no default).
         time_cols (list[str] | None): Time columns of the series tables (default ``x1`` ... ``xT``).
         fallback_series (pandas.DataFrame | None): Second series table, looked up when a (kinase, psite) is not
             in ``series``. The app looked kinase sites up in the Observed (or Estimated) sheet first and in
@@ -394,7 +392,7 @@ def bound_pressure(beta: pd.DataFrame, *, beta_bound=4.0, bound_tol: float = 1e-
                 "n_beta_at_upper"]]
 
 
-def kinase_activity_summary(beta: pd.DataFrame, series: pd.DataFrame, time_points=DEFAULT_TIME_POINTS, *,
+def kinase_activity_summary(beta: pd.DataFrame, series: pd.DataFrame, time_points, *,
                             time_cols: list[str] | None = None, fallback_series: pd.DataFrame | None = None,
                             normalize_time: bool = True, beta_bound=4.0, bound_tol: float = 1e-9) -> pd.DataFrame:
     """Kinase activity summary (sources' ``kinopt_latent_kinase_activity_summary.csv``).
@@ -405,7 +403,7 @@ def kinase_activity_summary(beta: pd.DataFrame, series: pd.DataFrame, time_point
         normalize_time (bool): AUC over normalized time.
         beta_bound (float | tuple[float, float]): Beta bounds (default ``(-4, 4)``).
         bound_tol (float): Bound tolerance.
-        time_points (array-like): Time points in minutes (default: KinOpt's 14-point grid).
+        time_points (array-like): Time points in minutes, from the run's configuration (no default).
         time_cols (list[str] | None): Time columns of the series tables (default ``x1`` ... ``xT``).
         fallback_series (pandas.DataFrame | None): Second series table, looked up when a (kinase, psite) is not
             in ``series``. The app looked kinase sites up in the Observed (or Estimated) sheet first and in
@@ -455,7 +453,7 @@ def kinase_activity_summary(beta: pd.DataFrame, series: pd.DataFrame, time_point
 # Target level
 # ----------------------------------------------------------------------------------------------
 
-def contributions(alpha: pd.DataFrame, beta: pd.DataFrame, series: pd.DataFrame, time_points=DEFAULT_TIME_POINTS,
+def contributions(alpha: pd.DataFrame, beta: pd.DataFrame, series: pd.DataFrame, time_points,
                   *, time_cols: list[str] | None = None, fallback_series: pd.DataFrame | None = None,
                   min_alpha: float = 0.0) -> pd.DataFrame:
     """Contributions ``c_ik(t) = alpha_ik * a_k(t)`` of each kinase to each target site.
@@ -466,7 +464,7 @@ def contributions(alpha: pd.DataFrame, beta: pd.DataFrame, series: pd.DataFrame,
         series (pandas.DataFrame): input1 table.
         min_alpha (float): Drop edges with ``|alpha| < min_alpha`` first (app's "Min |alpha| edge filter",
             default 0 = keep all; the script has no filter).
-        time_points (array-like): Time points in minutes (default: KinOpt's 14-point grid).
+        time_points (array-like): Time points in minutes, from the run's configuration (no default).
         time_cols (list[str] | None): Time columns of the series tables (default ``x1`` ... ``xT``).
         fallback_series (pandas.DataFrame | None): Second series table, looked up when a (kinase, psite) is not
             in ``series``. The app looked kinase sites up in the Observed (or Estimated) sheet first and in
@@ -487,14 +485,15 @@ def contributions(alpha: pd.DataFrame, beta: pd.DataFrame, series: pd.DataFrame,
     return pd.DataFrame(rows, columns=["protein", "psite", "kinase", "time", "contribution"])
 
 
-def reconstruction(alpha: pd.DataFrame, beta: pd.DataFrame, series: pd.DataFrame, time_points=DEFAULT_TIME_POINTS,
-                   *, observed: pd.DataFrame | None = None, transform: str = "clip",
+def reconstruction(alpha: pd.DataFrame, beta: pd.DataFrame, series: pd.DataFrame, time_points,
+                   *, observed: pd.DataFrame | None = None, transform: str = "none",
                    time_cols: list[str] | None = None, fallback_series: pd.DataFrame | None = None,
                    min_alpha: float = 0.0) -> pd.DataFrame:
     """Reconstructed target curves ``transform(sum_k c_ik(t))``.
 
-    The app's target drilldown plotted the unclipped sum ("Predicted (sum)", ``transform="none"``); the fitted
-    model (``kinopt.local``) clips at 0 (``transform="clip"``, default), which reproduces the Estimated sheet.
+    Pass the run's ``prediction_transform`` to reproduce its Estimated sheet: ``"none"`` (default, the default of
+    ``kinopt.local`` from 0.11.0, and the unclipped sum the former app plotted as "Predicted (sum)") or ``"clip"``
+    (the default up to 0.10.0).
 
     Args:
         alpha (pandas.DataFrame): Alpha table.
@@ -503,7 +502,7 @@ def reconstruction(alpha: pd.DataFrame, beta: pd.DataFrame, series: pd.DataFrame
         observed (pandas.DataFrame | None): Observed sheet; adds ``value_observed``.
         transform (str): ``"clip"``, ``"none"`` or ``"softplus"`` (see ``apply_transform``).
         min_alpha (float): Edge filter on ``|alpha|`` (app; default 0).
-        time_points (array-like): Time points in minutes (default: KinOpt's 14-point grid).
+        time_points (array-like): Time points in minutes, from the run's configuration (no default).
         time_cols (list[str] | None): Time columns of the series tables (default ``x1`` ... ``xT``).
         fallback_series (pandas.DataFrame | None): Second series table, looked up when a (kinase, psite) is not
             in ``series``. The app looked kinase sites up in the Observed (or Estimated) sheet first and in
@@ -560,7 +559,7 @@ def _target_stats(m: _Model, n_early: int, n_late: int, transform: str) -> list[
     return out
 
 
-def target_dominance(alpha: pd.DataFrame, beta: pd.DataFrame, series: pd.DataFrame, time_points=DEFAULT_TIME_POINTS,
+def target_dominance(alpha: pd.DataFrame, beta: pd.DataFrame, series: pd.DataFrame, time_points,
                      *, n_early: int = 4, n_late: int = 4, time_cols: list[str] | None = None,
                      fallback_series: pd.DataFrame | None = None, min_alpha: float = 0.0) -> pd.DataFrame:
     """Dominant kinase of each target overall and per time window (sources' "dominant_*" columns).
@@ -579,7 +578,7 @@ def target_dominance(alpha: pd.DataFrame, beta: pd.DataFrame, series: pd.DataFra
         n_early (int): Early window length.
         n_late (int): Late window length.
         min_alpha (float): Edge filter on ``|alpha|`` (app; default 0).
-        time_points (array-like): Time points in minutes (default: KinOpt's 14-point grid).
+        time_points (array-like): Time points in minutes, from the run's configuration (no default).
         time_cols (list[str] | None): Time columns of the series tables (default ``x1`` ... ``xT``).
         fallback_series (pandas.DataFrame | None): Second series table, looked up when a (kinase, psite) is not
             in ``series``. The app looked kinase sites up in the Observed (or Estimated) sheet first and in
@@ -605,7 +604,7 @@ def target_dominance(alpha: pd.DataFrame, beta: pd.DataFrame, series: pd.DataFra
                                        "n_missing_kinases"])
 
 
-def target_fragility(alpha: pd.DataFrame, beta: pd.DataFrame, series: pd.DataFrame, time_points=DEFAULT_TIME_POINTS,
+def target_fragility(alpha: pd.DataFrame, beta: pd.DataFrame, series: pd.DataFrame, time_points,
                      *, observed: pd.DataFrame | None = None, transform: str = "none",
                      time_cols: list[str] | None = None, fallback_series: pd.DataFrame | None = None,
                      normalize_time: bool = True, min_alpha: float = 0.0) -> pd.DataFrame:
@@ -623,7 +622,7 @@ def target_fragility(alpha: pd.DataFrame, beta: pd.DataFrame, series: pd.DataFra
             sum; ``"clip"`` matches the fitted model).
         normalize_time (bool): AUC over normalized time.
         min_alpha (float): Edge filter on ``|alpha|`` (app; default 0).
-        time_points (array-like): Time points in minutes (default: KinOpt's 14-point grid).
+        time_points (array-like): Time points in minutes, from the run's configuration (no default).
         time_cols (list[str] | None): Time columns of the series tables (default ``x1`` ... ``xT``).
         fallback_series (pandas.DataFrame | None): Second series table, looked up when a (kinase, psite) is not
             in ``series``. The app looked kinase sites up in the Observed (or Estimated) sheet first and in
@@ -696,7 +695,7 @@ def observed_vs_reconstructed(fragility: pd.DataFrame, *, outlier_quantile: floa
 # Load and knockouts
 # ----------------------------------------------------------------------------------------------
 
-def edge_load(alpha: pd.DataFrame, beta: pd.DataFrame, series: pd.DataFrame, time_points=DEFAULT_TIME_POINTS, *,
+def edge_load(alpha: pd.DataFrame, beta: pd.DataFrame, series: pd.DataFrame, time_points, *,
               time_cols: list[str] | None = None, fallback_series: pd.DataFrame | None = None,
               normalize_time: bool = True, min_alpha: float = 0.0) -> pd.DataFrame:
     """Signal routed through each edge: ``AUC(|alpha_ik * a_k(t)|)`` (sources' ``edge_load``).
@@ -709,7 +708,7 @@ def edge_load(alpha: pd.DataFrame, beta: pd.DataFrame, series: pd.DataFrame, tim
         series (pandas.DataFrame): input1 table.
         normalize_time (bool): AUC over normalized time.
         min_alpha (float): Edge filter on ``|alpha|`` (app; default 0).
-        time_points (array-like): Time points in minutes (default: KinOpt's 14-point grid).
+        time_points (array-like): Time points in minutes, from the run's configuration (no default).
         time_cols (list[str] | None): Time columns of the series tables (default ``x1`` ... ``xT``).
         fallback_series (pandas.DataFrame | None): Second series table, looked up when a (kinase, psite) is not
             in ``series``. The app looked kinase sites up in the Observed (or Estimated) sheet first and in
@@ -735,7 +734,7 @@ def edge_load(alpha: pd.DataFrame, beta: pd.DataFrame, series: pd.DataFrame, tim
     return out
 
 
-def kinase_load(alpha: pd.DataFrame, beta: pd.DataFrame, series: pd.DataFrame, time_points=DEFAULT_TIME_POINTS, *,
+def kinase_load(alpha: pd.DataFrame, beta: pd.DataFrame, series: pd.DataFrame, time_points, *,
                 time_cols: list[str] | None = None, fallback_series: pd.DataFrame | None = None,
                 normalize_time: bool = True, min_alpha: float = 0.0, beta_bound=4.0,
                 bound_tol: float = 1e-9) -> pd.DataFrame:
@@ -752,7 +751,7 @@ def kinase_load(alpha: pd.DataFrame, beta: pd.DataFrame, series: pd.DataFrame, t
         min_alpha (float): Edge filter on ``|alpha|`` (app; default 0).
         beta_bound (float | tuple[float, float]): Beta bounds (default ``(-4, 4)``).
         bound_tol (float): Bound tolerance.
-        time_points (array-like): Time points in minutes (default: KinOpt's 14-point grid).
+        time_points (array-like): Time points in minutes, from the run's configuration (no default).
         time_cols (list[str] | None): Time columns of the series tables (default ``x1`` ... ``xT``).
         fallback_series (pandas.DataFrame | None): Second series table, looked up when a (kinase, psite) is not
             in ``series``. The app looked kinase sites up in the Observed (or Estimated) sheet first and in
@@ -775,7 +774,7 @@ def kinase_load(alpha: pd.DataFrame, beta: pd.DataFrame, series: pd.DataFrame, t
     return out.reset_index(drop=True)
 
 
-def knockouts(alpha: pd.DataFrame, beta: pd.DataFrame, series: pd.DataFrame, time_points=DEFAULT_TIME_POINTS, *,
+def knockouts(alpha: pd.DataFrame, beta: pd.DataFrame, series: pd.DataFrame, time_points, *,
               renormalize: bool = True, transform: str = "none", time_cols: list[str] | None = None,
               fallback_series: pd.DataFrame | None = None, normalize_time: bool = True,
               min_alpha: float = 0.0) -> pd.DataFrame:
@@ -801,7 +800,7 @@ def knockouts(alpha: pd.DataFrame, beta: pd.DataFrame, series: pd.DataFrame, tim
         transform (str): Transform of the curves before the magnitudes (``"none"``, ``"clip"``, ``"softplus"``).
         normalize_time (bool): AUC over normalized time.
         min_alpha (float): Edge filter on ``|alpha|`` (app; default 0).
-        time_points (array-like): Time points in minutes (default: KinOpt's 14-point grid).
+        time_points (array-like): Time points in minutes, from the run's configuration (no default).
         time_cols (list[str] | None): Time columns of the series tables (default ``x1`` ... ``xT``).
         fallback_series (pandas.DataFrame | None): Second series table, looked up when a (kinase, psite) is not
             in ``series``. The app looked kinase sites up in the Observed (or Estimated) sheet first and in

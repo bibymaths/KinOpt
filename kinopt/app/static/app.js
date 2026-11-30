@@ -14,7 +14,7 @@ const LABELS = {
   report: 'HTML report and folders',
 };
 const HELP = {
-  prediction_transform: 'clip = max(0, x) (default, as up to 0.10.0); none = x; softplus = log(1 + exp(x))',
+  prediction_transform: 'none = x (default; negative predictions are flagged); clip = max(0, x) (default up to 0.10.0); softplus = log(1 + exp(x))',
   n_starts: 'starts of the multistart; the best feasible one is kept',
   loss_type: 'weighted is the default objective',
 };
@@ -22,6 +22,7 @@ const TABLES = [
   ['metrics', 'Objective and metrics'], ['convergence', 'Convergence'], ['multistart', 'Starts'],
   ['constraint_checks', 'Constraint checks'], ['edge_weights', 'α (kinase weights)'],
   ['regulator_weights', 'β (component weights)'], ['kkt_conditions', 'KKT'], ['kkt_multipliers', 'KKT multipliers'],
+  ['prediction_check', 'Negative predictions'],
 ];
 
 const state = { step: 'inputs', uploaded: {}, validated: false, defaults: null, settings: {}, run: null,
@@ -163,6 +164,8 @@ async function validate() {
 
 // ---------------------------------------------------------------------------------------- configuration
 
+const LISTS = new Set(['time_points', 'segment_points']);
+
 function field(name) {
   const d = state.defaults;
   const value = state.settings[name];
@@ -173,8 +176,9 @@ function field(name) {
   } else if (typeof value === 'boolean') {
     input = el('select', { name }, el('option', { value: 'true', selected: value }, 'yes'),
       el('option', { value: 'false', selected: !value }, 'no'));
-  } else if (Array.isArray(value)) {
-    input = el('input', { name, type: 'text', value: value.join(', ') });
+  } else if (LISTS.has(name) || Array.isArray(value)) {
+    input = el('input', { name, type: 'text', value: (value || []).join(', '),
+      placeholder: name === 'time_points' ? 'required: minutes of x1, x2, … (e.g. 0, 0.5, 1, …)' : '' });
   } else {
     input = el('input', { name, type: 'number', value, step: Number.isInteger(value) ? '1' : 'any' });
   }
@@ -187,7 +191,10 @@ function readField(name, input) {
   const def = state.defaults.values[name];
   const raw = input.value;
   if (typeof def === 'boolean') state.settings[name] = raw === 'true';
-  else if (Array.isArray(def)) state.settings[name] = raw.split(',').map((x) => Number(x.trim())).filter((x) => !Number.isNaN(x));
+  else if (LISTS.has(name) || Array.isArray(def)) {
+    state.settings[name] = raw.split(',').map((x) => x.trim()).filter((x) => x !== '').map(Number)
+      .filter((x) => !Number.isNaN(x));
+  }
   else if (typeof def === 'number') state.settings[name] = Number(raw);
   else state.settings[name] = raw;
   if (name === 'method') renderConfig();
@@ -285,6 +292,7 @@ async function loadResults() {
     ['Starts converged', `${conv.filter((x) => x[3]).length} of ${conv.length}`],
     ['Constraint checks passed', `${cons.filter((x) => x[4]).length} of ${cons.length}`],
     ['KKT conditions passed', `${kkt.filter((x) => x[3]).length} of ${kkt.length}`],
+    ['Sites with a negative prediction', metrics['Sites with a negative prediction']],
   ].map(([k, v]) => el('div', { class: 'stat' }, el('div', { class: 'k' }, k), el('div', { class: 'v' }, fmt(v)))));
   const dl = $('#download');
   dl.href = `/api/bundle?run=${encodeURIComponent(r.run)}&token=${encodeURIComponent(TOKEN)}`;
