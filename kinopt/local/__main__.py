@@ -16,7 +16,7 @@ from kinopt.local.optcon import (build_K_data, build_constraints, build_P_initia
                                  compute_time_weights, precompute_mappings, convert_to_sparse)
 from kinopt.local.utils.params import compute_metrics, extract_parameters
 from kinopt.local.config.logconf import LazyLogger
-from kinopt.optimality.KKT import post_optimization_results
+from kinopt.optimality.checks import post_optimization_results
 from kinopt.fitanalysis import optimization_performance
 
 logger = LazyLogger()

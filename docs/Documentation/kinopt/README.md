@@ -46,7 +46,8 @@ kinopt/
 │   └── utils/
 └── optimality/
     ├── __init__.py
-    └── KKT.py
+    ├── checks.py
+    └── KKT.py        # deprecated alias of checks (removed in 0.11)
 ```
 
 ---
