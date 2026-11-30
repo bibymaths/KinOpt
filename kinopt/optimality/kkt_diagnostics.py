@@ -112,7 +112,7 @@ def kkt_diagnostics(grad, x, A, b, lower, upper, solver_multipliers=None, tolera
     stat = float(np.max(np.abs(g + A.T @ lam - mu_l + mu_u))) / max(1.0, gnorm) if n else 0.0
     primal = float(max(np.max(np.abs(A @ x - b), initial=0.0), np.max(lower - x, initial=0.0),
                        np.max(x - upper, initial=0.0), 0.0))
-    dual = float(max(-np.min(mu_l, initial=0.0), -np.min(mu_u, initial=0.0), 0.0))
+    dual = float(max(-np.min(mu_l, initial=0.0), -np.min(mu_u, initial=0.0), 0.0)) + 0.0  # + 0.0: no -0.0
     comp = float(max(np.max(np.abs(mu_l * (x - lower)), initial=0.0), np.max(np.abs(mu_u * (upper - x)),
                                                                             initial=0.0)))
     rows = [("stationarity", stat), ("primal feasibility", primal), ("dual feasibility", dual),

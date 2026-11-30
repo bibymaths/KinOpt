@@ -73,3 +73,9 @@ def test_estimated_multipliers_are_fast_on_a_degenerate_kinopt_sized_problem():
     rep = kkt_diagnostics(grad, x, A, b, np.zeros(n), np.ones(n))
     assert time.time() - t < 10
     assert rep.source == "estimated" and rep.passed, rep.conditions
+
+
+def test_residuals_are_never_negative_zero():
+    grad = np.array([1.0, 1.0])
+    rep = kkt_diagnostics(grad, np.array([0.5, 0.5]), np.ones((1, 2)), np.ones(1), np.zeros(2), np.ones(2))
+    assert all(np.copysign(1.0, r) > 0 for r in rep.conditions["residual"]), rep.conditions
