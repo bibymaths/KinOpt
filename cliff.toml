@@ -1,144 +1,83 @@
-# git-cliff configuration for KinOpt
-# Generates CHANGELOG.md from the existing non-conventional + semi-conventional commit history.
+# git-cliff configuration for KinOpt: changelog grouped by version, then by kind of change.
+# Generate with `pixi run changelog` (writes docs/CHANGELOG.md).
+#
+# The history mixes plain imperative messages ("Add ...", "Fix ...", "Refactor ...", "added
+# docstrings ...") with Conventional Commits ("feat: ...", "fix: ..."). Conventional commits are
+# parsed (the type picks the group, the scope is shown in bold); the others are grouped by their
+# leading verb and keywords. Only the first line of each message is used.
 
 [changelog]
 header = """
 # Changelog
 
-All notable changes to **KinOpt** are documented here.
+All notable changes to **KinOpt** are documented here. Release notes for users are in
+[`release-notes/`](https://github.com/bibymaths/KinOpt/tree/main/release-notes).
 
-This changelog is generated from the Git history using `git-cliff`.
+This changelog is generated from the Git history with [git-cliff](https://git-cliff.org).
 
 """
-
 body = """
 {% if version %}\
 ## [{{ version | trim_start_matches(pat="v") }}] - {{ timestamp | date(format="%Y-%m-%d") }}
 {% else %}\
 ## [Unreleased]
-{% endif %}
+{% endif %}\
+{%- for group, commits in commits | group_by(attribute="group") %}
 
-{% for group, commits in commits | group_by(attribute="group") %}
-### {{ group | upper_first }}
-
+### {{ group | striptags | trim }}
 {% for commit in commits %}
-- {{ commit.message | upper_first }}{% if commit.scope %} _(scope: {{ commit.scope }}){% endif %}
+- {% if commit.scope %}**{{ commit.scope }}:** {% endif %}\
+{{ commit.message | split(pat="\n") | first | trim | trim_end_matches(pat=":") | upper_first }}\
+{% if commit.breaking %} (**breaking**){% endif %}\
+{% endfor %}\
 {% endfor %}
 
-{% endfor %}
 """
-
 trim = true
-
-footer = """
-"""
+footer = ""
 
 [git]
-# Your repo history is not strictly Conventional Commits, so keep this false-friendly.
-conventional_commits = false
+conventional_commits = true
 filter_unconventional = false
 split_commits = false
 protect_breaking_commits = true
 filter_commits = false
-topo_order = false
-sort_commits = "newest"
 tag_pattern = "v[0-9].*"
-skip_tags = ""
-ignore_tags = ""
+sort_commits = "oldest"
+topo_order = false
 
-# Preprocessors clean noisy/generated commit messages before grouping.
-# git-cliff supports regex-based commit preprocessing and parser grouping. :contentReference[oaicite:0]{index=0}
 commit_preprocessors = [
-  # Remove GitHub issue mirror prefix like:
-  # [bibymaths/phoskintime#43] Migrate global_model...
-  { pattern = "^\\[bibymaths/phoskintime#[0-9]+\\]\\s*", replace = "" },
-
-  # Normalize common typo/case variants.
-  { pattern = "^Populate with repo files:?", replace = "Initialize repository structure" },
+  # Bracketed issue URLs from the PhosKinTime era would render as broken Markdown link references.
+  { pattern = "\\[https://github\\.com/bibymaths/phoskintime/issues/([0-9]+)\\]", replace = "(phoskintime#$1)" },
+  { pattern = "^\\[bibymaths/phoskintime#([0-9]+)\\]\\s*", replace = "" },
+  { pattern = "^Populate with repo files:?", replace = "Initialize the repository from PhosKinTime" },
+  # Trailers are not part of the changelog line.
+  { pattern = "\\n\\s*Co-Authored-By:.*", replace = "" },
 ]
 
-# Commit grouping tuned to your KinOpt history.
 commit_parsers = [
-  # Breaking / removals
-  { message = "^Remove evolutionary optimization submodule", group = "Breaking Changes" },
-  { message = "^Remove ", group = "Removed" },
+  # Every pattern matches the whole first line: git-cliff applies the regex again to the matched text when
+  # it builds the group name, so a partial match leaves the rest of the word in the heading.
+  { message = "^Merge (pull request|branch).*", skip = true },
 
-  # Optimization / scientific modeling
-  { message = ".*optimization.*", group = "Optimization" },
-  { message = ".*optimizer.*", group = "Optimization" },
-  { message = ".*NSGA.*", group = "Optimization" },
-  { message = ".*UNSGA.*", group = "Optimization" },
-  { message = ".*DE.*", group = "Optimization" },
-  { message = ".*GA.*", group = "Optimization" },
-  { message = ".*JAXopt.*", group = "Optimization" },
-  { message = ".*QDax.*", group = "Optimization" },
-  { message = ".*constraints.*", group = "Optimization" },
-  { message = ".*constraint.*", group = "Optimization" },
-  { message = ".*KKT.*", group = "Optimization" },
-  { message = ".*Numba.*", group = "Performance" },
+  # Conventional Commits (type in any case)
+  { message = "(?i)^feat.*", group = "<!-- 0 -->Added" },
+  { message = "(?i)^fix.*", group = "<!-- 1 -->Fixed" },
+  { message = "(?i)^perf.*", group = "<!-- 4 -->Performance" },
+  { message = "(?i)^refactor.*", group = "<!-- 2 -->Changed" },
+  { message = "(?i)^docs.*", group = "<!-- 5 -->Documentation" },
+  { message = "(?i)^test.*", group = "<!-- 6 -->Tests" },
+  { message = "(?i)^(build|ci|chore|release).*", group = "<!-- 7 -->Build and maintenance" },
 
-  # Bug fixes / regressions
-  { message = "^Fix ", group = "Bug Fixes" },
-  { message = ".*regression.*", group = "Bug Fixes" },
-  { message = ".*audit findings.*", group = "Bug Fixes" },
-
-  # Features / additions
-  { message = "^Add ", group = "Added" },
-  { message = "^Populate ", group = "Added" },
-  { message = "^Initialize ", group = "Added" },
-
-  # Refactors and migrations
-  { message = "^Refactor ", group = "Refactoring" },
-  { message = "^Move ", group = "Refactoring" },
-  { message = "^Migrate ", group = "Refactoring" },
-  { message = ".*namespace.*", group = "Refactoring" },
-  { message = ".*imports.*", group = "Refactoring" },
-  { message = ".*paths.*", group = "Refactoring" },
-
-  # Documentation
-  { message = "^Enhance documentation", group = "Documentation" },
-  { message = "^Update README", group = "Documentation" },
-  { message = ".*documentation.*", group = "Documentation" },
-  { message = ".*docstrings.*", group = "Documentation" },
-  { message = ".*README.*", group = "Documentation" },
-  { message = ".*PYPI_README.*", group = "Documentation" },
-  { message = ".*changelog.*", group = "Documentation" },
-
-  # Packaging / config / CI
-  { message = ".*packaging.*", group = "Packaging" },
-  { message = ".*config_loader.*", group = "Configuration" },
-  { message = ".*configuration.*", group = "Configuration" },
-  { message = ".*config.*", group = "Configuration" },
-  { message = ".*CLI.*", group = "CLI" },
-  { message = ".*Docker.*", group = "Packaging" },
-  { message = ".*Project.toml.*", group = "Packaging" },
-  { message = ".*AGENTS.md.*", group = "Development Workflow" },
-  { message = ".*Codex.*", group = "Development Workflow" },
-
-  # Formatting / cleanup
-  { message = "^Clean up formatting", group = "Maintenance" },
-  { message = "^Format ", group = "Maintenance" },
-  { message = ".*formatting.*", group = "Maintenance" },
-  { message = ".*clean up.*", group = "Maintenance" },
-  { message = ".*unused.*", group = "Maintenance" },
-
-  # Julia/Powell historical work
-  { message = ".*powell.*", group = "Historical Julia/Powell Workflow" },
-  { message = ".*Julia.*", group = "Historical Julia/Powell Workflow" },
-  { message = ".*threading.*", group = "Historical Julia/Powell Workflow" },
-
-  # Merge commits
-  { message = "^Merge pull request", group = "Merged Pull Requests" },
-  { message = "^Merge branch", skip = true },
-
-  # Fallback
-  { message = ".*", group = "Other Changes" },
-]
-
-# Turn GitHub issue/PR references into links.
-link_parsers = [
-  { pattern = "#([0-9]+)", href = "https://github.com/bibymaths/KinOpt/issues/$1" },
-  { pattern = "bibymaths/phoskintime#([0-9]+)", href = "https://github.com/bibymaths/phoskintime/issues/$1" },
+  # Plain messages from the earlier history
+  { message = "(?i)^(format|clean up).*|^.*formatting.*", group = "<!-- 7 -->Build and maintenance" },
+  { message = "(?i)^.*(powell|julia|threading).*", group = "<!-- 2 -->Changed" },
+  { message = "(?i)^(enhance documentation|added docstrings|updated metadata).*|^.*(readme|changelog|mkdocs).*", group = "<!-- 5 -->Documentation" },
+  { message = "^Remove .*", group = "<!-- 3 -->Removed" },
+  { message = "(?i)^(fix|fixed)\\b.*|^.*(FIXED|silly mistake|minor fix).*|^(Raise|Rank) .*", group = "<!-- 1 -->Fixed" },
+  { message = "(?i)^.*(numba|caching).*", group = "<!-- 4 -->Performance" },
+  { message = "(?i)^(add|added|integrated|initialize|introduce)\\b.*", group = "<!-- 0 -->Added" },
+  { message = ".*", group = "<!-- 2 -->Changed" },
 ]
 
 [bump]
