@@ -48,9 +48,8 @@ def plot_fits_for_gene(gene, gene_data, real_timepoints):
         gene_data (dict): Entry of ``build_genes_data`` with ``"psites"``, ``"observed"`` and ``"estimated"``.
         real_timepoints (array-like): Time points in minutes.
     """
-    cmap = mpl.cm.get_cmap("Dark2")
-    # cmap = mpl.cm.get_cmap("Set1")
-    # cmap = mpl.cm.get_cmap("Set2")
+    # matplotlib.colormaps works in all supported Matplotlib versions; matplotlib.cm.get_cmap was removed.
+    cmap = mpl.colormaps["Dark2"]
 
     colors = [cmap(i % 20) for i in range(len(gene_data["psites"]))]
 
