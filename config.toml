@@ -20,7 +20,6 @@ ode_data_dir  = "data"
 # KINASE OPTIMIZATION (Kinase → Phosphosite)
 # Used by:
 #   - kinopt.local.config.constants
-#   - kinopt.evol.config.constants
 # ============================================================
 
 [kinopt]
@@ -70,12 +69,21 @@ split_point = 9
 segment_points = [0, 3, 6, 9, 14]
 
 # Optimization method (local)
-# slsqp | trust-constr
-method = "projected-gradient"
+# scipy-slsqp (default): SciPy SLSQP; the sum-to-one constraints and bounds are hard constraints.
+# Approximate options (JAXopt; the sum-to-one constraints are a quadratic penalty, so they hold only
+# approximately): projected-gradient | lbfgsb | slsqp | trust-constr (both mapped to LBFGSB + penalty)
+# | non-negative | unconstrained
+method = "scipy-slsqp"
 
 # Seed for the starting values (alpha, beta) drawn before the multistart
 start_seed = 20260115
 
+# Multistart: number of starts and jitter of the starting values (fraction of each bound's span).
+# 64 / 0.10 are the validated settings (release 0.10.0); one start takes several minutes with
+# scipy-slsqp, and starts run in parallel on all cores.
+n_starts = 64
+jitter_scale = 0.10
+
 [kinopt.modes.local]
 # Trust the defaults; override if needed
-method = "projected-gradient"
+method = "scipy-slsqp"
