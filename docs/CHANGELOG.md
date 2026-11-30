@@ -21,6 +21,7 @@ This changelog is generated from the Git history with [git-cliff](https://git-cl
 - **brand:** KinOpt logo, wordmarks and favicons in the BioVisForge style
 - **brand:** Neutral second line in the wordmark
 - **config:** Default to scipy-slsqp with 64 starts and jitter 0.10 (**breaking**)
+- **config:** Find config.toml from the working directory when installed
 
 ### Fixed
 
@@ -94,6 +95,9 @@ This changelog is generated from the Git history with [git-cliff](https://git-cl
 - Update changelog task paths to use `docs/CHANGELOG.md` location
 - Correct the documentation to the current code
 - **readme:** Wordmark, badges, model, install and defaults
+- **license:** LICENSE, documentation license, third-party notices
+- Zensical.toml replaces mkdocs.yml; automatic API reference
+- **api:** Clean Google-style docstrings and comments in every module
 
 ### Tests
 
@@ -108,4 +112,6 @@ This changelog is generated from the Git history with [git-cliff](https://git-cl
 - **changelog:** Group the mixed commit history in cliff.toml
 - **changelog:** Headings without brackets; quote config section names
 - **release:** Tag-triggered GitHub release instead of PyPI publishing
+- **release:** 0.10.0
+- **release:** Publish the kinopt package to PyPI (trusted publishing)
 
