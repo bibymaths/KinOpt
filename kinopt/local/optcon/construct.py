@@ -49,6 +49,18 @@ def _build_P_initial(full_df, interact_df):
     return P_initial, np.array(P_list)
 
 
+def _kinase_order(kinase_lists):
+    """
+    The one kinase ordering used for the K rows, the beta offsets, the alpha kinase indices and the beta labels.
+
+    Args:
+        kinase_lists (iterable): Iterable of kinase lists (one per phosphosite).
+    Returns:
+        list: Sorted unique kinase names.
+    """
+    return sorted({k.strip() for kinases in kinase_lists for k in kinases})
+
+
 def _build_K_data(full_df, interact_df, estimate_missing):
     """
     Build the kinase data for optimization.
@@ -74,8 +86,8 @@ def _build_K_data(full_df, interact_df, estimate_missing):
     synthetic_counter = 1
     synthetic_rows = []
 
-    # Iterate through the interaction dataframe
-    for kinase in interact_df['Kinase'].explode().unique():
+    # K rows are laid out kinase by kinase in _kinase_order, the order the beta offsets assume
+    for kinase in _kinase_order(interact_df['Kinase']):
         # Extract the gene and phosphorylation site for the current kinase
         kinase_df = full_df[full_df['GeneID'] == kinase]
         # If the kinase is not in the full dataframe, skip it
@@ -148,9 +160,14 @@ def _precompute_mappings(P_initial, K_index):
     """
 
     # Extract unique kinases and their indices
-    unique_kinases = sorted(list({k for key in P_initial for k in P_initial[key]['Kinases']}))
+    unique_kinases = _kinase_order(P_initial[key]['Kinases'] for key in P_initial)
     # Create a mapping from kinase to index
     kinase_to_idx = {k: i for i, k in enumerate(unique_kinases)}
+    # The beta offsets below assume the K rows follow the same kinase order (defect K1 when they do not)
+    k_rows_order = list(K_index)
+    if k_rows_order != [k for k in unique_kinases if k in K_index]:
+        raise ValueError("Kinase rows of K_index are not laid out in the kinase order used for the beta offsets: "
+                         f"{k_rows_order} vs {unique_kinases}")
     # Number of protein groups
     n_gene = len(P_initial)
     # Initialize arrays for gene-kinase counts and alpha starts
