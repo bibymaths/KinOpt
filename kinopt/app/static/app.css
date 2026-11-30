@@ -150,7 +150,7 @@ table {
 
 /* ---------------------------------------------------------------- layout (phoskintime-vis TopBar/Sidebar) */
 body { min-height: 100vh; }
-.shell { display: grid; grid-template-areas: 'top top' 'side main'; grid-template-columns: 236px 1fr;
+.shell { display: grid; grid-template-areas: 'top top' 'side main'; grid-template-columns: 236px minmax(0, 1fr);
   grid-template-rows: auto 1fr; min-height: 100vh; }
 .top { grid-area: top; display: flex; align-items: center; gap: var(--pkv-space-3); padding: 6px var(--pkv-space-4);
   background: var(--pkv-surface); border-bottom: 1px solid var(--pkv-border); min-height: 48px; }
@@ -171,7 +171,7 @@ body { min-height: 100vh; }
 .side button.complete .num { background: var(--pkv-ok-bg); color: var(--pkv-ok-ink); border-color: transparent; }
 .side .workdir { margin-top: var(--pkv-space-5); padding: 0 10px; font-size: var(--pkv-text-xs); color: var(--pkv-ink-2);
   word-break: break-all; }
-main { grid-area: main; padding: var(--pkv-space-5); max-width: 1100px; }
+main { grid-area: main; padding: var(--pkv-space-5); max-width: 1100px; min-width: 0; }
 main h1 { font-size: 1.25rem; margin: 0 0 var(--pkv-space-2); }
 main .lead { color: var(--pkv-ink-2); margin: 0 0 var(--pkv-space-4); font-size: var(--pkv-text-md); }
 .card { background: var(--pkv-surface); border: 1px solid var(--pkv-border); border-radius: var(--pkv-radius);
@@ -211,7 +211,9 @@ table.data td.null { color: var(--pkv-ink-3); font-style: italic; }
   border: 1px solid var(--pkv-border); }
 .progress > div { height: 100%; background: var(--pkv-accent); width: 0; transition: width 0.3s; }
 pre.log { background: var(--pkv-surface-2); border: 1px solid var(--pkv-border); border-radius: var(--pkv-radius-sm);
-  padding: var(--pkv-space-3); max-height: 320px; overflow: auto; font-size: var(--pkv-text-xs); margin: 0; }
+  padding: var(--pkv-space-3); max-height: 320px; overflow: auto; font-size: var(--pkv-text-xs); margin: 0;
+  white-space: pre-wrap; overflow-wrap: anywhere; }
+.top .right { min-width: 0; }
 .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: var(--pkv-space-3); }
 .stat { background: var(--pkv-surface-2); border-radius: var(--pkv-radius-sm); padding: var(--pkv-space-3); }
 .stat .k { font-size: var(--pkv-text-xs); color: var(--pkv-ink-2); }

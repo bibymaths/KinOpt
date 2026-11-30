@@ -288,7 +288,8 @@ class Session:
         tail = []
         if logs:
             text = logs[-1].read_text(errors="replace").splitlines()
-            tail = text[-log_lines:]
+            # the working folder as <workdir>: shorter lines, and no local path on screen
+            tail = [line.replace(str(self.workdir), "<workdir>") for line in text[-log_lines:]] if log_lines else []
         with self._lock:
             return {"run": run.run_id, "state": run.state, "done": run.done, "total": run.total, "best": run.best,
                     "elapsed_s": round((run.finished or time.time()) - run.started, 1), "error": run.error,

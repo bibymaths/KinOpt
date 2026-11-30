@@ -132,6 +132,9 @@ def test_gui_backend_and_cli_give_identical_results(tmp_path):
         np.testing.assert_array_equal(gui[sheet][col].to_numpy(), cli[sheet][col].to_numpy())
     np.testing.assert_array_equal(gui["Estimated"].iloc[:, 2:].to_numpy(), cli["Estimated"].iloc[:, 2:].to_numpy())
 
+    log = "\n".join(session.status(run_id)["log"])
+    assert str(session.workdir) not in log and "<workdir>/runs/" in log
+
     res = session.results(run_id)
     for name in ("metrics", "convergence", "constraint_checks", "edge_weights", "regulator_weights",
                  "kkt_conditions", "kkt_multipliers"):
