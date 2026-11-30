@@ -78,19 +78,6 @@ ipykernel = ">=7.4.0,<8"
 [feature.docs.pypi-dependencies]
 zensical = ">=0.0.42,<0.0.43"
 
-[feature.viz.dependencies]
-optuna-dashboard = "*"
-gravis = "*"
-
-[feature.viz.target.linux-64.dependencies]
-pygraphviz = "*"
-
-[feature.viz.target.osx-64.dependencies]
-pygraphviz = "*"
-
-[feature.viz.target.osx-arm64.dependencies]
-pygraphviz = "*"
-
 [feature.publish.dependencies]
 python-build = "*"
 twine = "*"
@@ -130,6 +117,5 @@ tree-clean = "tree -a -I '.git|.pixi|.venv|venv|env|ENV|__pycache__|.pytest_cach
 default = { solve-group = "default" }
 dev = { features = ["dev"], solve-group = "default" }
 docs = { features = ["docs"], solve-group = "default" }
-viz = { features = ["viz"], solve-group = "default" }
-full = { features = ["dev", "docs", "viz"], solve-group = "default" }
+full = { features = ["dev", "docs"], solve-group = "default" }
 publish = { features = ["publish"], solve-group = "default" }
