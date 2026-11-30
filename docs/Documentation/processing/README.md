@@ -56,5 +56,7 @@ ignored by git); the workflow was written for files such as:
 
 ## Outputs
 
-Processing outputs are standardized CSV files used by KinOpt optimization and downstream analysis. Keep generated files
-out of documentation unless they are stable examples checked into the repository.
+`python -m processing.cleanup` writes `input1.csv`, `input1_wstd.csv`, `input2.csv`, `input3.csv` and `input4.csv`
+only to the configured output folder, `[paths] data_dir` of `config.toml` (where `kinopt.local` reads `input1.csv`
+and `input2.csv`); existing files of the same name there are replaced. Each `process_*` function also takes an
+`out_dir` argument. Nothing is written next to the code or into other folders.

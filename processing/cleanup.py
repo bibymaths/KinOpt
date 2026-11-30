@@ -2,7 +2,8 @@
 
 Raw files are read from `processing/raw/` (not tracked in git): `CollecTRI.csv`, `input2.csv`
 (kinase-phosphosite interactions), `MS_Gaussian_updated_09032023.csv` (phosphoproteomics time series) and
-`Rout_LimmaTable.csv` (mRNA time series). Outputs are written to `processing/`:
+`Rout_LimmaTable.csv` (mRNA time series). Outputs are written only to the configured output folder,
+`[paths] data_dir` of config.toml (see `output_dir`), or to the `out_dir` given to each function:
 
 - `input1.csv`: phosphosite time series (fold change), columns `GeneID, Psite, x1..x14`.
 - `input1_wstd.csv`: the same with standard deviations `x1_std..x14_std`.
@@ -10,10 +11,8 @@ Raw files are read from `processing/raw/` (not tracked in git): `CollecTRI.csv`,
 - `input3.csv`: mRNA time series (fold change), columns `GeneID, x1..x9`.
 - `input4.csv`: TF-mRNA interactions, columns `Source, Target`.
 
-Run as a script (`python -m processing.cleanup`) to build all files, replace gene IDs with symbols via
-MyGene.info (network access needed), and copy the results to `kinopt/data/` and `tfopt/data/`.
-
-All outputs are written to `processing/` (absolute paths); importing the module has no side effects.
+Run as a script (`python -m processing.cleanup`) to build all files in the configured output folder and replace
+gene IDs with symbols via MyGene.info (network access needed). Importing the module has no side effects.
 """
 import os 
 import shutil
@@ -27,20 +26,39 @@ from config.logconf import LazyLogger
 logger = LazyLogger(name=__name__)
  
 
-ROOT = Path(__file__).resolve().parent.parent  # repository root
 BASE = Path(__file__).parent  # …/processing
 
 # Raw input files (not tracked in git).
 base_dir = BASE / "raw"
 
 
-def process_collecttri():
+def output_dir() -> Path:
+    """Return the configured output folder: `[paths] data_dir` of config.toml, where `kinopt.local` reads its inputs.
+
+    Resolved when called (not on import), relative to the project root found by `config_loader`.
+    """
+    import config_loader
+    paths = config_loader.load("local", "kinopt").get("_paths", {}) or {}
+    return Path(config_loader._project_root()) / paths.get("data_dir", "data")
+
+
+def _out(out_dir) -> Path:
+    """Return `out_dir` (or the configured output folder if None), creating it if needed."""
+    folder = Path(out_dir) if out_dir is not None else output_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
+def process_collecttri(out_dir=None):
     """Build the TF-mRNA interaction table `input4.csv` from CollecTRI.
 
     Reads `raw/CollecTRI.csv`, drops TF complexes (sources starting with `COMPLEX`), keeps the gene symbol
     columns as `Source` (TF) and `Target` (mRNA), removes empty and duplicate rows, and keeps only targets that
     appear in the `GeneID` column of `raw/input2.csv`. Writes `input4.csv` and copies `raw/input2.csv` to
-    `input2.csv` in `processing/`.
+    `input2.csv` in the output folder.
+
+    Args:
+        out_dir (str | Path | None): Output folder; defaults to the configured output folder (`output_dir()`).
     """
 
     df = pd.read_csv(os.path.join(base_dir, "CollecTRI.csv"))
@@ -66,9 +84,10 @@ def process_collecttri():
     # Keep only interactions where Target (mRNAs) is present in input2.csv
     df_readable = df_readable[df_readable['Target'].isin(df_genes['Target'])]
 
-    df_readable.to_csv(BASE / "input4.csv", index=False)
+    out = _out(out_dir)
+    df_readable.to_csv(out / "input4.csv", index=False)
 
-    shutil.copy(os.path.join(base_dir, "input2.csv"), BASE / "input2.csv")
+    shutil.copy(os.path.join(base_dir, "input2.csv"), out / "input2.csv")
 
     logger.info("Saved TF-mRNA interactions to input4.csv")
 
@@ -94,13 +113,16 @@ def format_site(site):
         return site.upper()
 
 
-def process_msgauss():
+def process_msgauss(out_dir=None):
     """Build the phosphosite time series `input1.csv` from the MS Gaussian table.
 
     Reads `raw/MS_Gaussian_updated_09032023.csv`, converts `predict_mean` (log2 fold change) to fold change
     `2**predict_mean`, and pivots to one row per `(GeneID, Psite)` with time points `unit_time` 0-13 as
     columns `x1..x14`. Keeps rows whose site starts with `Y_`, `S_` or `T_`, or has no site (protein level),
     and writes them to `input1.csv`.
+
+    Args:
+        out_dir (str | Path | None): Output folder; defaults to the configured output folder (`output_dir()`).
     """
 
     df = pd.read_csv(os.path.join(base_dir, "MS_Gaussian_updated_09032023.csv"))
@@ -127,24 +149,28 @@ def process_msgauss():
     pivot_df['Psite'] = pivot_df['Psite'].apply(format_site)
 
     # Unfiltered table; overwritten by the filtered one below.
-    pivot_df.to_csv(BASE / "input1.csv", index=False)
+    out = _out(out_dir)
+    pivot_df.to_csv(out / "input1.csv", index=False)
 
     # Filter to keep only rows where 'Psite' starts with Y_, S_, T_, or is empty
     kinopt_df = pivot_df[
         pivot_df['Psite'].str.startswith(('Y_', 'S_', 'T_')) | (pivot_df['Psite'] == '')]
 
     # Save the filtered time series to input1.csv
-    kinopt_df.to_csv(BASE / "input1.csv", index=False)
+    kinopt_df.to_csv(out / "input1.csv", index=False)
 
     logger.info("Saved MS Gaussian (predict_mean) time series to input1.csv")
 
 
-def process_msgauss_std():
+def process_msgauss_std(out_dir=None):
     """Build `input1_wstd.csv`: phosphosite fold changes with their standard deviations.
 
     Reads `raw/MS_Gaussian_updated_09032023.csv`, converts `predict_mean` to fold change `2**predict_mean`
     and propagates `predict_std` to the fold-change scale. Writes one row per `(GeneID, Psite)` with columns
     `x1..x14` and `x1_std..x14_std`, keeping the same sites as `process_msgauss`.
+
+    Args:
+        out_dir (str | Path | None): Output folder; defaults to the configured output folder (`output_dir()`).
     """
     df = pd.read_csv(os.path.join(base_dir, "MS_Gaussian_updated_09032023.csv"))
     df['Psite'] = df['site'].fillna('').astype(str)
@@ -184,16 +210,19 @@ def process_msgauss_std():
     # Filter to keep only rows where 'Psite' starts with Y_, S_, T_, or is empty
     result = result[result['Psite'].str.startswith(('Y_', 'S_', 'T_')) | (result['Psite'] == '')]
 
-    result.to_csv(BASE / "input1_wstd.csv", index=False)
+    result.to_csv(_out(out_dir) / "input1_wstd.csv", index=False)
 
     logger.info("Saved MS Gaussian time-series with standard deviations to input1_wstd.csv")
 
 
-def process_routlimma():
+def process_routlimma(out_dir=None):
     """Build the mRNA time series `input3.csv` from the Rout limma table.
 
     Reads `raw/Rout_LimmaTable.csv`, keeps `GeneID` and the nine contrasts from 4 min to 16 h against control,
     renames them `x1..x9`, converts the log2 fold changes to fold changes `2**value`, and writes `input3.csv`.
+
+    Args:
+        out_dir (str | Path | None): Output folder; defaults to the configured output folder (`output_dir()`).
     """
 
     df = pd.read_csv(os.path.join(base_dir, "Rout_LimmaTable.csv"))
@@ -226,7 +255,7 @@ def process_routlimma():
         # To keep log2 fold change instead:
         # df_new[col] = df_new[col]
 
-    df_new.to_csv(BASE / "input3.csv", index=False)
+    df_new.to_csv(_out(out_dir) / "input3.csv", index=False)
 
     logger.info("Saved Rout Limma time series - mRNA to input3.csv")
 
@@ -278,111 +307,31 @@ def update_gene_symbols(filename):
     logger.info(f"Updated gene symbols in {filename}")
 
 
-def move_processed_files():
-    """Copy the processed input files to the optimizer data folders, then delete them from `processing/`.
-
-    Copies `input1.csv` and `input2.csv` to `kinopt/data/`, and `input1.csv`, `input3.csv` and `input4.csv` to
-    `tfopt/data/` (created if missing; `tfopt` is a PhosKinTime module that is not part of this repository).
-    Missing files are logged and skipped. Files copied at least once are then removed from `processing/`;
-    `input1_wstd.csv` is not moved.
-    """
-
-    tf_data_dir = ROOT / "tfopt" / "data"
-    kin_data_dir = ROOT / "kinopt" / "data"
-
-    os.makedirs(tf_data_dir, exist_ok=True)
-    os.makedirs(kin_data_dir, exist_ok=True)
-
-    kinopt_files = [
-        "input1.csv",
-        "input2.csv"
-    ]
-    tfopt_files = [
-        "input1.csv",
-        "input3.csv",
-        "input4.csv"
-    ]
-
-    copied_files = set()
-
-    for f in kinopt_files:
-        src = BASE / f
-        dst = kin_data_dir / f
-        if src.exists():
-            shutil.copy(src, dst)
-            copied_files.add(f)
-            logger.info(f"Copied {f} to {kin_data_dir}")
-        else:
-            logger.info(f"{f} not found for kinopt.")
-
-    for f in tfopt_files:
-        src = BASE / f
-        dst = tf_data_dir / f
-        if src.exists():
-            shutil.copy(src, dst)
-            copied_files.add(f)
-            logger.info(f"Copied {f} to {tf_data_dir}")
-        else:
-            logger.info(f"{f} not found for tfopt.")
-
-    # Remove only the files that were successfully copied
-    for f in copied_files:
-        src = BASE / f
-        if src.exists():
-            os.remove(src)
-            logger.info(f"Removed {f} from {BASE}")
-
-
 if __name__ == "__main__":
+    out = output_dir()
 
     # 1. Process CollecTRI - TF interactions with mRNA
-    process_collecttri()
+    process_collecttri(out)
 
     # 2. Process MS Gaussian - Time series data with proteins and its phosphorylation sites
-    process_msgauss()
+    process_msgauss(out)
 
     # 3. Process MS Gaussian to keep standard deviation data for each time point
     # Possible Usage: Plotting error bars, error propagation, etc.
-    process_msgauss_std()
+    process_msgauss_std(out)
 
     # 4. Process Rout Limma - Time series data mRNA
-    process_routlimma()
+    process_routlimma(out)
 
-    # Files whose GeneID column holds IDs; input2.csv and input4.csv already use symbols.
-    replace_ID_to_Symbol = [
-        "input1.csv",
-        "input1_wstd.csv",
-        "input3.csv"
-    ]
+    # 5. Replace gene IDs with symbols; input2.csv and input4.csv already use symbols.
+    for file in ["input1.csv", "input1_wstd.csv", "input3.csv"]:
+        update_gene_symbols(out / file)
 
-    # 5. Update gene symbols in the specified files
-    for file in replace_ID_to_Symbol:
-        update_gene_symbols(BASE / file)
-
-    # 6. Move processed files to kinopt/data/ and tfopt/data/
-    move_processed_files()
-
-    # 7. Log file:// links to the output files
-    kinopt_outputs = [
-        ROOT / "kinopt" / "data" / "input1.csv",
-        ROOT / "kinopt" / "data" / "input2.csv"
-    ]
-
-    tfopt_outputs = [
-        ROOT / "tfopt" / "data" / "input1.csv",
-        ROOT / "tfopt" / "data" / "input3.csv",
-        ROOT / "tfopt" / "data" / "input4.csv"
-    ]
-
-    logger.info("\n[KinOpt Output Files]")
-    for fpath in kinopt_outputs:
-        if fpath.exists():
-            logger.info(f"  {fpath.as_uri()}")
-
-    logger.info("[TFOpt Output Files]")
-    for fpath in tfopt_outputs:
-        if fpath.exists():
-            logger.info(f"  {fpath.as_uri()}")
+    # 6. Log file:// links to the output files
+    logger.info(f"[Output files in {out}]")
+    for name in ["input1.csv", "input1_wstd.csv", "input2.csv", "input3.csv", "input4.csv"]:
+        if (out / name).exists():
+            logger.info(f"  {(out / name).as_uri()}")
 
 """ 
 These IDs, cannot be converted to Symbols in MS Gaussian:
