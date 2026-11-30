@@ -1,11 +1,80 @@
-<img src="docs/assets/images/banner.png" alt="KinOpt Logo">
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/wordmark-dark.svg">
+    <img alt="KinOpt: kinase effects on phosphorylation" src="docs/assets/brand/wordmark-light.svg" width="520">
+  </picture>
+</p>
 
----
+<p align="center">
+  <a href="https://github.com/bibymaths/KinOpt/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/bibymaths/KinOpt?sort=semver"></a>
+  <a href="https://github.com/bibymaths/KinOpt/actions/workflows/publish.yml"><img alt="Release workflow" src="https://github.com/bibymaths/KinOpt/actions/workflows/publish.yml/badge.svg"></a>
+  <a href="https://github.com/bibymaths/KinOpt/actions/workflows/deploy-docs.yml"><img alt="Docs workflow" src="https://github.com/bibymaths/KinOpt/actions/workflows/deploy-docs.yml/badge.svg"></a>
+  <a href="https://bibymaths.github.io/KinOpt/"><img alt="Documentation" src="https://img.shields.io/badge/docs-bibymaths.github.io%2FKinOpt-1f2a44"></a>
+  <a href="https://pixi.sh"><img alt="Pixi" src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/prefix-dev/pixi/main/assets/badge/v0.json"></a>
+  <img alt="Python 3.12" src="https://img.shields.io/badge/python-3.12-3a8fd6">
+  <a href="CITATION.cff"><img alt="License: BSD-3-Clause" src="https://img.shields.io/badge/license-BSD--3--Clause-c4692f"></a>
+  <!-- DOI badge: added after the first Zenodo release mints KinOpt's DOI -->
+</p>
 
-**KinOpt** is a modular framework designed for the analysis and optimization of gene–phosphorylation time-series data.
+# KinOpt
 
----
+**Documentation:** <https://bibymaths.github.io/KinOpt/> · [Release notes](release-notes/) ·
+[Changelog](docs/CHANGELOG.md) · [Cite](CITATION.cff) · [Security](SECURITY.md) · [Terms of use](TERMS_OF_USE.md)
 
-## [Documentation](https://bibymaths.github.io/KinOpt/)
+KinOpt estimates the cumulative effect of kinases on the phosphorylation of their substrate sites from
+phosphoproteomics time series, including the effect of a kinase's own phosphorylation on its activity. For every
+site it fits how much each of its kinases contributes (α), and for every kinase how its protein and site series
+combine into its activity (β):
 
----
+$$\hat P_i(t) = \max\Big(0, \sum_k \alpha_{ik} \sum_j \beta_{kj} X_{kj}(t)\Big),\qquad
+\sum_k \alpha_{ik} = 1,\ \alpha_{ik} \in [0, 1],\qquad \sum_j \beta_{kj} = 1$$
+
+The default solver is SciPy SLSQP with these constraints and the bounds as hard constraints, run from 64 seeded
+starts. KinOpt was split out of [PhosKinTime](https://github.com/bibymaths/phoskintime), which uses its results.
+
+## Install and run
+
+KinOpt uses [Pixi](https://pixi.sh):
+
+```bash
+pixi install
+pixi run kinopt-local          # PYTHONPATH=. python -m kinopt.local
+```
+
+Put `input1.csv` (time series: `GeneID`, `Psite`, `x1` … `x14`) and `input2.csv` (sites and their kinases:
+`GeneID`, `Psite`, `Kinase`) in `data/`, or set `[paths]` in `config.toml`. Results go to `paths.results_dir`: the
+workbook `kinopt/kinopt_results.xlsx` (α, β, summary, observed, estimated and residual series), the multistart
+records, per-protein plots and `report.html`. Use a new results folder for each run.
+
+Settings are in `config.toml` (see the [configuration reference](https://bibymaths.github.io/KinOpt/Documentation/configuration.html)):
+
+| Setting | Default |
+|---|---|
+| `method` | `scipy-slsqp` (hard constraints). The JAXopt methods (`projected-gradient`, `lbfgsb`, …) are approximate options with penalty-enforced constraints |
+| `n_starts`, `jitter_scale` | 64, 0.10 |
+| `start_seed` | 20260115 |
+| `loss_type` | `weighted` |
+| β bounds | −4, 4 |
+
+A default run takes about 20 minutes on a machine with enough cores (one start takes several minutes).
+
+## Development
+
+```bash
+pixi run -e dev test            # tests (synthetic inputs, no data needed)
+pixi run -e dev check-import
+pixi run -e docs docs-build     # documentation (Zensical)
+pixi run check-release v0.10.0  # versions, changelog and release notes agree
+```
+
+Releases: see [release-notes/README.md](release-notes/README.md).
+
+## Citation
+
+Cite KinOpt with the metadata in [CITATION.cff](CITATION.cff). Each release is archived on Zenodo with its own DOI.
+
+## License
+
+BSD-3-Clause (see [CITATION.cff](CITATION.cff)), for research use as described in [TERMS_OF_USE.md](TERMS_OF_USE.md).
+The wordmark outlines come from PKV Sans (Noto Sans, SIL OFL 1.1); see
+[docs/assets/brand/README.md](docs/assets/brand/README.md).
