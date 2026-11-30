@@ -144,43 +144,6 @@ Do not silently ignore unsupported solver names. Either map old names explicitly
 
 ---
 
-## Evolutionary Optimization Rules
-
-Evolutionary and multi-objective optimization code is primarily under:
-
-```text
-kinopt/evol/
-```
-
-Replace pymoo usage with QDax where requested.
-
-Preferred algorithms:
-
-```python
-from qdax.baselines.nsga2 import NSGA2
-from qdax.baselines.spea2 import SPEA2
-```
-
-Preferred emitter tools:
-
-```python
-from qdax.core.emitters.mutation_operators import polynomial_crossover
-from qdax.core.emitters.mutation_operators import polynomial_mutation
-from qdax.core.emitters.standard_emitters import MixingEmitter
-```
-
-Important:
-
-QDax generally maximizes fitness. If existing code minimizes objectives, preserve minimization semantics by negating objectives internally:
-
-```python
-fitnesses = -objectives
-```
-
-Do not change downstream output interpretation unless explicitly documented.
-
----
-
 ## Config Rules
 
 Do not redesign configuration.
@@ -220,7 +183,6 @@ Allowed mkdocstrings targets include only importable modules, for example:
 ```markdown
 ::: kinopt
 ::: kinopt.local
-::: kinopt.evol
 ::: kinopt.fitanalysis
 ::: kinopt.optimality
 ::: processing

@@ -20,6 +20,8 @@
 
 # KinOpt
 
+KinOpt (kinase–substrate network optimisation for phosphoproteomics; not the chemical-kinetics package of the same name).
+
 **Documentation:** <https://bibymaths.github.io/KinOpt/> · [Release notes](https://github.com/bibymaths/KinOpt/tree/main/release-notes) ·
 [Changelog](https://github.com/bibymaths/KinOpt/blob/main/docs/CHANGELOG.md) · [Cite](https://github.com/bibymaths/KinOpt/blob/main/CITATION.cff) · [Security](https://github.com/bibymaths/KinOpt/blob/main/SECURITY.md) · [Terms of use](https://github.com/bibymaths/KinOpt/blob/main/TERMS_OF_USE.md)
 
