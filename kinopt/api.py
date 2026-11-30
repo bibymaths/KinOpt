@@ -136,7 +136,9 @@ class RunConfig:
 def load_config(path=None, **overrides) -> RunConfig:
     """Read a RunConfig from a config.toml (``[paths]``, ``[kinopt]`` and ``[kinopt.modes.local]``).
 
-    Relative paths in ``[paths]`` are resolved against the folder of the config file.
+    Relative paths in ``[paths]`` are resolved against the folder of the config file. Without the keys
+    ``n_starts`` and ``jitter_scale`` the file gets 10 and 0.20, the values before these keys existed (the shipped
+    config.toml sets 64 and 0.10, the defaults of `RunConfig`).
 
     Args:
         path (str | Path | None): The config.toml. If None, the one ``config_loader`` finds (above the code in a
@@ -170,6 +172,9 @@ def load_config(path=None, **overrides) -> RunConfig:
     for key in simple:
         if key in kin:
             values[key] = kin[key]
+    # A config.toml without these optional keys keeps the values used before they existed (as kinopt-local did).
+    values.setdefault("n_starts", 10)
+    values.setdefault("jitter_scale", 0.20)
     unknown = set(overrides) - {f.name for f in dataclasses.fields(RunConfig)}
     if unknown:
         raise TypeError(f"Unknown settings: {', '.join(sorted(unknown))}")

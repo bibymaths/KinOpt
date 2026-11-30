@@ -39,3 +39,14 @@ def test_run_passes_configured_multistart_settings(monkeypatch, tmp_path):
     assert seen["n_starts"] == 64
     assert seen["jitter_scale"] == 0.10
     assert seen["base_seed"] == 20260115
+
+
+def test_load_config_without_the_keys_keeps_the_previous_values(tmp_path):
+    from kinopt import api
+    from test_api import write_project
+    proj = write_project(tmp_path)
+    text = (proj / "config.toml").read_text()
+    lines = [ln for ln in text.splitlines() if not ln.strip().startswith(("n_starts", "jitter_scale"))]
+    (proj / "config.toml").write_text("\n".join(lines) + "\n")
+    cfg = api.load_config(proj / "config.toml")
+    assert (cfg.n_starts, cfg.jitter_scale) == (10, 0.20)

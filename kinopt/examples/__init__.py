@@ -19,6 +19,8 @@ input1   = "input1.csv"
 input2   = "input2.csv"
 out_file = "kinopt_results.xlsx"
 n_starts = {n_starts}
+jitter_scale = 0.10
+start_seed = 20260115
 prediction_transform = "clip"
 
 [kinopt.modes.local]
