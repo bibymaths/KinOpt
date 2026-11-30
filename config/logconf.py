@@ -133,7 +133,7 @@ class ColoredFormatter(logging.Formatter):
         return ansi_escape.sub('', s)
 
 
-DEFAULT_LOGGER_NAME = "phoskintime"
+DEFAULT_LOGGER_NAME = "kinopt"
 
 
 def setup_logger(
@@ -176,7 +176,7 @@ def setup_logger(
     if name is None:
         frame = inspect.stack()[1]
         module = inspect.getmodule(frame[0])
-        name = module.__name__ if module else 'phoskintime'
+        name = module.__name__ if module else DEFAULT_LOGGER_NAME
 
     if log_file is None:
         timestamp = datetime.now().strftime("%Y%m%d")

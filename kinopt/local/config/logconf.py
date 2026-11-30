@@ -78,7 +78,7 @@ class ColoredFormatter(logging.Formatter):
         return ansi_escape.sub('', s)
 
 
-DEFAULT_LOGGER_NAME = "phoskintime"
+DEFAULT_LOGGER_NAME = "kinopt"
 
 
 def setup_logger(
