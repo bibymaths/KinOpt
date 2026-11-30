@@ -1,7 +1,5 @@
 """``python -m kinopt``: the ``kinopt`` command (see ``kinopt.cli``)."""
-import sys
-
-from kinopt.cli import main
+from kinopt.cli import console_main
 
 if __name__ == "__main__":
-    sys.exit(main())
+    console_main()

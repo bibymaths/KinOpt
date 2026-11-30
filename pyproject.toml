@@ -51,9 +51,9 @@ Changelog = "https://github.com/bibymaths/KinOpt/blob/main/docs/CHANGELOG.md"
 Issues = "https://github.com/bibymaths/KinOpt/issues"
 
 [project.scripts]
-kinopt = "kinopt.cli:main"
-kinopt-local = "kinopt.local.__main__:main"
-kinopt-app = "kinopt.app.__main__:main"
+kinopt = "kinopt.cli:console_main"
+kinopt-local = "kinopt.local.__main__:console_main"
+kinopt-app = "kinopt.app.__main__:console_main"
 
 [tool.setuptools]
 py-modules = ["config_loader"]

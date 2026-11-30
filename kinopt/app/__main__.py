@@ -60,5 +60,11 @@ def main(argv=None) -> int:
     return 0
 
 
+def console_main() -> None:
+    """Console script ``kinopt-app``: `main` with a clean exit (``kinopt._exit.run_and_exit``)."""
+    from kinopt._exit import run_and_exit
+    run_and_exit(main)
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    console_main()
