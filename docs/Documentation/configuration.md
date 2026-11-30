@@ -10,13 +10,13 @@ turns the result into module constants and command-line defaults.
 
 ## `[paths]`
 
-Paths are relative to the repository root unless absolute.
+Paths are relative to the folder of `config.toml` unless absolute.
 
 | Key | Default in `config.toml` | Description |
 |---|---|---|
 | `data_dir` | `data` | Folder with `input1` and `input2` |
 | `results_dir` | `results_test` | Output folder of a run (workbook, plots, report, multistart files) |
-| `logs_dir` | `results_test/logs` | Log files |
+| `logs_dir` | `results_test/logs` | Log files of tools that run outside a fit. Since 0.11.0 a run logs to `<results_dir>/logs`, so the log belongs to the run and goes into its bundle |
 | `ode_data_dir` | `data` | Target of the optional workbook copy (`--copy_to_ode_data_dir`) |
 
 Use a new `results_dir` for each run: outputs in an existing folder are overwritten.
@@ -38,6 +38,7 @@ Use a new `results_dir` for each run: outputs in an existing folder are overwrit
 | `split_point` | 9 | Split for `temporal` scaling |
 | `segment_points` | `[0, 3, 6, 9, 14]` | Segments for `segmented` scaling |
 | `method` | `scipy-slsqp` | Solver (see below) |
+| `prediction_transform` | `clip` | Transform of the summed prediction, in the objective and in Estimated: `clip` (max(0, x), the behaviour up to 0.10.0), `none` (x) or `softplus` (log(1 + exp(x)), smooth and positive). Recorded in the Summary sheet, `run_config.json` and the run bundle ([issue #4](https://github.com/bibymaths/KinOpt/issues/4)) |
 | `start_seed` | 20260115 | Seed of the starting values (α, β) |
 | `n_starts` | 64 | Number of multistart starts (10 if the key is absent) |
 | `jitter_scale` | 0.10 | Jitter of the starting values as a fraction of each bound's span (0.20 if absent) |
@@ -70,17 +71,21 @@ lowest objective. With `scipy-slsqp` one start takes several minutes, so a defau
 
 ---
 
-## Command-line options (`python -m kinopt.local`)
+## Command-line options (`kinopt-local`, `python -m kinopt.local`)
 
-The defaults come from `config.toml`.
+The defaults come from `config.toml`: the file given with `--config`, else the one found above the working
+directory (in a clone, the repository's). `kinopt run` takes the same settings with hyphens; see
+[Command line](cli.md).
 
 | Option | Description |
 |---|---|
+| `--config PATH` | The config.toml to use (new in 0.11.0) |
 | `--lower_bound`, `--upper_bound` | Bounds of β |
 | `--loss_type` | Loss function |
 | `--estimate_missing_kinases yes/no` | See `estimate_missing_kinases` |
 | `--scaling_method`, `--split_point`, `--segment_points` | Scaling of the time series |
 | `--method` | Any method in the table above (aliases: `l-bfgs-b`, `lbfgs-b`, `projected_gradient`, `nonnegative`, `lbfgs-unconstrained`). The same names are accepted in `config.toml`; any other name stops with an error |
+| `--prediction_transform` | `clip`, `none` or `softplus` |
 | `--copy_to_ode_data_dir` | Also copy the workbook into `paths.ode_data_dir` (it may overwrite the workbook there). Off by default |
 
 ---
@@ -91,5 +96,5 @@ The defaults come from `config.toml`.
 |---|---|
 | `config.toml` | `config_loader.py` |
 | `[paths]` | `kinopt.local`, `kinopt.fitanalysis`, `kinopt.optimality` |
-| `[kinopt]`, `[kinopt.modes.local]` | `kinopt.local.config.constants` |
+| `[kinopt]`, `[kinopt.modes.local]` | `kinopt.api.load_config` (used by `kinopt run` and `kinopt-local`), `kinopt.local.config.constants` |
 | `config.logconf` | Logger setup |

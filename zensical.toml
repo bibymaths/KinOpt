@@ -19,6 +19,23 @@ Documentation: <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0<
 """
 nav = [
   { "Home" = "index.md" },
+  { "Command line" = "Documentation/cli.md" },
+  { "The KinOpt app" = "Documentation/app.md" },
+  { "Run bundle" = "Documentation/bundle.md" },
+  { "Tutorials" = [
+    { "Overview" = "tutorials/index.md" },
+    { "00. KinOpt local tutorial overview" = "tutorials/00_overview.md" },
+    { "01. Toy dataset format" = "tutorials/01_toy_dataset_format.md" },
+    { "02. Load and validate KinOpt local data objects" = "tutorials/02_load_and_validate_data.md" },
+    { "03. Preprocessing and mapping" = "tutorials/03_preprocessing_and_mapping.md" },
+    { "04. Parameter layout: alpha and beta" = "tutorials/04_parameter_layout_alpha_beta.md" },
+    { "05. Local objective and prediction" = "tutorials/05_local_objective_and_prediction.md" },
+    { "06. Local optimization run" = "tutorials/06_local_optimization_run.md" },
+    { "07. Fit metrics and diagnostics" = "tutorials/07_fit_metrics_and_diagnostics.md" },
+    { "08. KKT and feasibility analysis" = "tutorials/08_kkt_and_feasibility_analysis.md" },
+    { "09. End-to-end reproducible toy pipeline" = "tutorials/09_end_to_end_reproducible_pipeline.md" },
+    { "10. Library API and run bundle" = "tutorials/10_library_api_and_run_bundle.md" },
+  ] },
   { "API Reference" = "reference.md" },
   { "Changelog" = "CHANGELOG.md" },
   { "License" = "license.md" },

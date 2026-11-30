@@ -64,3 +64,9 @@ __pycache__/
 build/
 *.egg-info/
 results_*/
+
+# Tutorials rendered from notebooks/ by tools/build_tutorials.py
+/docs/tutorials/
+
+# Documentation build output
+/site/

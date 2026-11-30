@@ -133,3 +133,14 @@ def test_cli_bundle_and_check(results, tmp_path, capsys):
     assert "ok" in capsys.readouterr().out
     (out / "tables" / "metrics.parquet").write_bytes(b"changed")
     assert main(["bundle", "--check", str(out)]) == 1
+
+
+def test_docs_page_lists_every_table_of_the_contract():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("build_contract", ROOT / "tools" / "build_contract.py")
+    bc = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bc)
+    page = (ROOT / "docs" / "Documentation" / "bundle.md").read_text()
+    generated = page[page.index(bc.BEGIN) + len(bc.BEGIN):page.index(bc.END)]
+    assert generated.strip() == bc.tables_markdown(load_contract()).strip(), "run `pixi run build-contract`"
+    assert json.loads((CONTRACT_DIR / "tables.json").read_text()) == bc.TABLES_JSON

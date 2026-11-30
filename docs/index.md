@@ -3,9 +3,6 @@ hide:
   - toc
 ---
 
-<img class="only-light hero-image" src="assets/images/16_9/light.png" alt="KinOpt overview - light mode">
-<img class="only-dark hero-image" src="assets/images/16_9/dark.png" alt="KinOpt overview - dark mode">
-
 # KinOpt Documentation
 
 KinOpt estimates cumulative kinase effects on substrate phosphorylation from time-series phosphoproteomics data,
@@ -71,30 +68,62 @@ overrides.
 
 ---
 
-## Installing and running KinOpt
-
-From PyPI:
+## Installing KinOpt
 
 ```bash
-pip install kinopt
-kinopt-local
+pip install kinopt          # or, in a clone: pixi install
 ```
 
-Run it from a project folder that contains a `config.toml` (copy the template from the repository). From a clone
-of the repository, in the project root:
+---
+
+## Use cases
+
+Each path below runs on the synthetic example that ships with KinOpt: `kinopt example <folder>` writes a
+`config.toml` and two small input files generated from a fixed seed (three kinases, four sites; random numbers, not
+biology). All three are run by the test suite exactly as shown here.
+
+### 1. The command line
 
 ```bash
-pixi run kinopt-local
+--8<-- "examples/cli_example.sh"
 ```
 
-The equivalent direct Python entry points are:
+`kinopt run` and `kinopt-local` read `config.toml` (the one given with `--config`, else the one above the working
+directory, or in a clone the repository's) and accept overrides on the command line. See the
+[Command line](Documentation/cli.md) page for every subcommand and option.
+
+### 2. As a library
+
+```python
+--8<-- "examples/library_example.py"
+```
+
+`api.run` writes the same outputs as the command line, including the run bundle; see the
+[API Reference](reference.md) and the [Run bundle](Documentation/bundle.md) schema.
+
+### 3. A complete script
+
+[`run_kinopt.py`](examples/run_kinopt.py) (download) fits two CSV files without a `config.toml`, writes the results,
+the run bundle and the network readout tables, and checks the bundle:
+
+```python
+--8<-- "examples/run_kinopt.py"
+```
 
 ```bash
-PYTHONPATH=. python -m kinopt.local
+python run_kinopt.py                                         # the synthetic example
+python run_kinopt.py --input1 input1.csv --input2 input2.csv --out results --n-starts 64
 ```
 
-The fit analysis (`kinopt.fitanalysis`) and the constraint check (`kinopt.optimality`) run at the end of each
-`kinopt.local` run.
+### 4. The guided GUI
 
-See the [Configuration Reference](Documentation/configuration.md) for settings and command-line options, and the
-[API Reference](reference.md) for import-level documentation.
+`kinopt-app` opens a step-by-step GUI in the browser (inputs, validation, configuration, run, results); see
+[The KinOpt app](Documentation/app.md), with a video tutorial.
+
+### 5. Tutorials
+
+Jupyter notebooks, executed when this site is built: from the input format, the parameter layout and the objective
+to a full run, its diagnostics and KKT conditions, and the library API with the run bundle; see
+[Tutorials](tutorials/index.md).
+
+See the [Configuration Reference](Documentation/configuration.md) for every setting.

@@ -71,6 +71,9 @@ pymdown-extensions = "*"
 mkdocstrings = "*"
 mkdocstrings-python = "*"
 mkdocs-autorefs = "*"
+nbconvert = ">=7.17.2,<8"
+nbclient = ">=0.11.0,<0.12"
+ipykernel = ">=7.4.0,<8"
 
 [feature.docs.pypi-dependencies]
 zensical = ">=0.0.42,<0.0.43"
@@ -115,8 +118,10 @@ kinopt-local = "PYTHONPATH=. python -m kinopt.local"
 kinopt-app = "PYTHONPATH=. python -m kinopt.app"
 kinopt-fitanalysis = "PYTHONPATH=. python -m kinopt.fitanalysis"
 
-docs-serve = "PYTHONPATH=. zensical serve"
-docs-build = "PYTHONPATH=. zensical build"
+# The tutorials are the notebooks, executed and rendered into docs/tutorials/ (generated, not tracked)
+docs-tutorials = "PYTHONPATH=. python tools/build_tutorials.py"
+docs-serve = "PYTHONPATH=. python tools/build_tutorials.py && PYTHONPATH=. zensical serve"
+docs-build = "PYTHONPATH=. python tools/build_tutorials.py && PYTHONPATH=. zensical build"
 
 tree-clean = "tree -a -I '.git|.pixi|.venv|venv|env|ENV|__pycache__|.pytest_cache|.mypy_cache|.ruff_cache|.tox|dist|build|*.egg-info|results_*|result_*|logs|.ipynb_checkpoints'"
 
