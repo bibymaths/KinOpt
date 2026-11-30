@@ -71,7 +71,7 @@ segment_points = [0, 3, 6, 9, 14]
 # Optimization method (local)
 # scipy-slsqp (default): SciPy SLSQP; the sum-to-one constraints and bounds are hard constraints.
 # Approximate options (JAXopt; the sum-to-one constraints are a quadratic penalty, so they hold only
-# approximately): projected-gradient | lbfgsb | slsqp | trust-constr (both mapped to LBFGSB + penalty)
+# approximately): projected-gradient | lbfgsb | slsqp (mapped to LBFGSB + penalty)
 # | non-negative | unconstrained
 method = "scipy-slsqp"
 

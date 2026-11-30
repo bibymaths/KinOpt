@@ -18,7 +18,7 @@ kinopt/local/
 
 The default method is `scipy-slsqp` (SciPy SLSQP with the constraints and bounds as hard constraints), with 64 seeded
 starts. The JAXopt methods (`projected-gradient`, `lbfgsb`, `non-negative`, `unconstrained`, and the compatibility
-names `slsqp` and `trust-constr`) enforce the sum-to-one constraints with a penalty and are approximate.
+name `slsqp`) enforce the sum-to-one constraints with a penalty and are approximate. `trust-constr` is rejected.
 
 Documentation: [Kinase Optimization](https://bibymaths.github.io/KinOpt/Documentation/kinopt/README.html),
 [Configuration Reference](https://bibymaths.github.io/KinOpt/Documentation/configuration.html) and the

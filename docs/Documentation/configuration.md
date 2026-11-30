@@ -51,7 +51,8 @@ Use a new `results_dir` for each run: outputs in an existing folder are overwrit
 | `scipy-slsqp` (default) | Hard: Σα = 1 per site, Σβ = 1 per kinase, bounds | SciPy SLSQP, maxiter 20000, finite-difference gradients; the validated method (release 0.10.0) |
 | `projected-gradient` | Box bounds by projection; sums by penalty | JAXopt; approximate |
 | `lbfgsb` | Bounds; sums by penalty | JAXopt LBFGSB; approximate |
-| `slsqp`, `trust-constr` | Bounds; sums by penalty | Names kept for compatibility: both run JAXopt LBFGSB with the penalty, not SciPy |
+| `slsqp` | Bounds; sums by penalty | Name kept for compatibility: runs JAXopt LBFGSB with the penalty, not SciPy |
+| `trust-constr` | — | Rejected with an error: it would not keep the sum-to-one constraints |
 | `non-negative` | Non-negativity by projection; sums by penalty | JAXopt; approximate |
 | `unconstrained` | Sums by penalty only | JAXopt LBFGS; approximate |
 

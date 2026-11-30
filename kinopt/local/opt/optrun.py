@@ -72,8 +72,9 @@ def run_optimization(obj_fun, params_initial, opt_method, bounds, constraints):
     Methods (case-insensitive):
 
     - ``scipy-slsqp``: SciPy SLSQP with hard constraints (see ``_run_scipy_slsqp``).
-    - ``l-bfgs-b`` / ``lbfgs-b`` / ``lbfgsb``, and ``slsqp`` / ``trust-constr`` / ``trust_constr``:
-      JAXopt ``LBFGSB`` within the bounds on the penalized loss.
+    - ``l-bfgs-b`` / ``lbfgs-b`` / ``lbfgsb``, and ``slsqp``: JAXopt ``LBFGSB`` within the bounds on the
+      penalized loss.
+    - ``trust-constr`` is rejected (it would not keep the sum-to-one constraints).
     - ``projected-gradient`` / ``projected_gradient``: JAXopt ``ProjectedGradient`` with box projection.
     - ``non-negative`` / ``nonnegative``: ``ProjectedGradient`` onto x >= 0 (bounds ignored).
     - ``unconstrained`` / ``lbfgs-unconstrained``: JAXopt ``LBFGS`` without bounds.
@@ -99,12 +100,26 @@ def run_optimization(obj_fun, params_initial, opt_method, bounds, constraints):
         tuple: ``(result, optimized_params)``: the result object and the solution as a NumPy array.
 
     Raises:
-        ValueError: The method or a constraint type is not supported.
-        TypeError: A constraint function cannot be evaluated on a JAX array.
+        ValueError: The method is not supported (including ``trust-constr``, which would not keep the
+            sum-to-one constraints), or a constraint type is not supported.
+        TypeError: A constraint is not a ``{"type", "fun"}`` dict (penalty methods), or its function cannot
+            be evaluated on a JAX array.
     """
     method = str(opt_method).strip().lower()
+    if method in {"trust-constr", "trust_constr"}:
+        raise ValueError(
+            "Method 'trust-constr' is not supported: it would not keep KinOpt's sum-to-one constraints "
+            "(hard constraints). Use 'scipy-slsqp'."
+        )
     if method == "scipy-slsqp":
         return _run_scipy_slsqp(obj_fun, params_initial, bounds, constraints)
+    # The penalty can only apply {"type", "fun"} dicts; anything else must not be dropped silently.
+    for c in constraints or []:
+        if not (isinstance(c, dict) and callable(c.get("fun"))):
+            raise TypeError(
+                f"The penalty-based methods apply each constraint as a {{'type', 'fun'}} dict; got a "
+                f"{type(c).__name__} constraint, which they cannot apply."
+            )
     x0 = jnp.asarray(params_initial, dtype=jnp.float64)
     lb = jnp.asarray([b[0] for b in bounds], dtype=jnp.float64)
     ub = jnp.asarray([b[1] for b in bounds], dtype=jnp.float64)
@@ -190,8 +205,8 @@ def run_optimization(obj_fun, params_initial, opt_method, bounds, constraints):
         result = solver.run(x0, bounds=(lb, ub))
         x_opt = np.asarray(result.params, dtype=float)
 
-    elif method in {"slsqp", "trust-constr", "trust_constr"}:
-        # JAXopt has no SLSQP/trust-constr; these names run box-constrained LBFGSB on the penalized loss
+    elif method == "slsqp":
+        # JAXopt has no SLSQP; this name runs box-constrained LBFGSB on the penalized loss
         # (constraints approximate). Use scipy-slsqp for hard constraints.
         solver = LBFGSB(
             fun=penalized_loss,
@@ -233,7 +248,7 @@ def run_optimization(obj_fun, params_initial, opt_method, bounds, constraints):
     else:
         raise ValueError(
             f"Unsupported local solver '{opt_method}'. "
-            "Supported: scipy-slsqp (SciPy SLSQP, hard constraints), L-BFGS-B/lbfgsb, SLSQP/trust-constr via LBFGSB+penalty, "
+            "Supported: scipy-slsqp (SciPy SLSQP, hard constraints), L-BFGS-B/lbfgsb, slsqp (LBFGSB + penalty), "
             "projected-gradient, non-negative, unconstrained."
         )
 
