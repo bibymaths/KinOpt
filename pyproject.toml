@@ -59,3 +59,6 @@ py-modules = ["config_loader"]
 
 [tool.setuptools.packages.find]
 include = ["kinopt", "kinopt.*"]
+
+[tool.setuptools.package-data]
+"kinopt.bundle" = ["contract/*/*.json"]

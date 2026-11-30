@@ -1,0 +1,422 @@
+"""Build a KinOpt run bundle from a results folder.
+
+A run bundle is the single input of kinopt-vis. It follows phoskintime-vis's bundle conventions: a folder
+``<run>.kinopt/`` (optionally zipped to ``<run>.kinopt.zip``) with ``manifest.json`` at the root and the files under
+``provenance/``, ``tables/`` (Parquet), ``arrays/`` (``.npy``) and ``resim/``. The tables and their columns are defined
+by the contract ``contracts/kinopt/1.0/tables.json``; every table is written with the contract's dtypes, and null
+means missing (never 0).
+"""
+from __future__ import annotations
+
+import contextlib
+import hashlib
+import io
+import json
+import logging
+import shutil
+import uuid
+import zipfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pyarrow as pa
+import pyarrow.parquet as pq
+
+from kinopt import __version__
+from kinopt.bundle.contract import BUNDLE_SCHEMA, load_contract
+
+#: KinOpt's Zenodo concept DOI (all versions).
+KINOPT_DOI = "10.5281/zenodo.24676890"
+#: Inputs larger than this are referenced by sha256 instead of copied (bytes).
+DEFAULT_MAX_INPUT_BYTES = 50 * 1024 * 1024
+TIME_COLUMNS = [f"x{i}" for i in range(1, 15)]
+_PA_TYPES = {"string": pa.string(), "int64": pa.int64(), "float64": pa.float64(), "bool": pa.bool_()}
+
+
+@contextlib.contextmanager
+def _quiet():
+    """Suppress logging and stdout while the bundle re-runs checks on a finished run."""
+    previous = logging.root.manager.disable
+    logging.disable(logging.CRITICAL)
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            yield
+    finally:
+        logging.disable(previous)
+
+
+def _sha256(path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _find(results_dir: Path, name: str) -> Path | None:
+    for candidate in (results_dir / name, results_dir / "General" / name):
+        if candidate.exists():
+            return candidate
+    hits = sorted(results_dir.rglob(name))
+    return hits[0] if hits else None
+
+
+def _site(value):
+    """Phosphosite label, or None for a protein row (empty or NaN Psite)."""
+    if value is None or (isinstance(value, float) and np.isnan(value)) or str(value).strip() == "":
+        return None
+    return str(value)
+
+
+# --------------------------------------------------------------------------------------------- tables
+
+def _tidy_series(sheet: pd.DataFrame, time_points) -> pd.DataFrame:
+    cols = [c for c in sheet.columns if str(c).startswith("x")]
+    out = sheet.rename(columns={sheet.columns[0]: "entity", sheet.columns[1]: "site"})
+    out = out.melt(id_vars=["entity", "site"], value_vars=cols, var_name="col", value_name="value")
+    out["time"] = out["col"].map({c: float(time_points[i]) for i, c in enumerate(cols)})
+    out["site"] = out["site"].map(_site)
+    return out[["entity", "site", "time", "value"]]
+
+
+def _analysis_tables(alpha, beta, series, observed, estimated, time_points, transform, bounds):
+    """The tables that carry the data of the former app figures and script outputs (``kinopt.analysis``)."""
+    from kinopt import analysis as an
+    tp = list(time_points)
+    a = alpha.rename(columns=str)
+    b = beta.rename(columns=str)
+    kw = dict(time_points=tp)
+    ko = an.knockouts(a, b, series, **kw, renormalize=True, transform="none")
+    frag = an.target_fragility(a, b, series, **kw, observed=observed, transform="none")
+    edges = an.network_edges(a, ko, frag)
+    out = {
+        "kinase_activity": an.kinase_activity(b, series, **kw),
+        "kinase_activity_summary": an.kinase_activity_summary(b, series, **kw),
+        "kinase_site_detail": an.kinase_site_detail(b, series, **kw),
+        "contributions": an.contributions(a, b, series, **kw),
+        "knockouts": ko,
+        "knockout_matrix": an.knockout_matrix(ko),
+        "target_dominance": an.target_dominance(a, b, series, **kw),
+        "target_fragility": frag,
+        "observed_vs_reconstructed": an.observed_vs_reconstructed(frag),
+        "edge_load": an.edge_load(a, b, series, **kw),
+        "kinase_load": an.kinase_load(a, b, series, **kw),
+        "bound_pressure": an.bound_pressure(b, beta_bound=bounds),
+        "network_edges": edges,
+        "network_nodes": an.network_nodes(edges),
+        "control_dag": an.control_dag(ko),
+        "curve_similarity": an.curve_similarity(observed, estimated, **kw),
+    }
+    return out
+
+
+def build_tables(results_dir) -> tuple[dict, dict]:
+    """Assemble every bundle table from a results folder.
+
+    Args:
+        results_dir (str | Path): A results folder written by ``kinopt.api.run`` (or the command line).
+
+    Returns:
+        tuple: ``(tables, context)``: ``tables`` maps table name to DataFrame; ``context`` holds the provenance,
+        the parameter matrix of the multistart and the series used for re-simulation.
+    """
+    from kinopt.local.utils.iodata import apply_scaling
+    from kinopt.optimality.checks import process_excel_results
+
+    results_dir = Path(results_dir)
+    rc_path = results_dir / "run_config.json"
+    run_config = json.loads(rc_path.read_text()) if rc_path.exists() else None
+    if run_config is None:
+        raise FileNotFoundError(f"{rc_path} is missing: bundles need a run written by kinopt 0.11 or later")
+    cfg = run_config["config"]
+    workbook = _find(results_dir, cfg.get("out_file", "kinopt_results.xlsx"))
+    sheets = pd.read_excel(workbook, sheet_name=None)
+    tp = [float(t) for t in cfg["time_points"]]
+    transform = cfg["prediction_transform"]
+    lower, upper = float(cfg["lower_bound"]), float(cfg["upper_bound"])
+
+    alpha = sheets["Alpha Values"].copy()
+    beta = sheets["Beta Values"].copy()
+    observed, estimated = sheets["Observed"], sheets["Estimated"]
+
+    t = {}
+    t["edge_weights"] = pd.DataFrame({"protein": alpha["Gene"], "psite": alpha["Psite"].map(_site),
+                                      "kinase": alpha["Kinase"], "alpha": alpha["Alpha"]})
+    t["regulator_weights"] = pd.DataFrame({"kinase": beta["Kinase"], "component": beta["Psite"].map(_site),
+                                           "beta": beta["Beta"], "lower": lower, "upper": upper})
+
+    summ_path = _find(results_dir, "multistart_summary.csv")
+    npz_path = _find(results_dir, "multistart_params.npz")
+    ms = pd.read_csv(summ_path)
+    npz = np.load(npz_path)
+    order = np.argsort(npz["start_id"])
+    params = npz["params"][order]
+    start_ids = npz["start_id"][order]
+    seeds = npz["seed"][order]
+    funs = npz["fun"][order]
+    n_alpha = len(alpha)
+    # residual per start: largest |sum - 1| over the sum-to-one groups and the bound violations
+    groups_a = alpha.groupby(["Gene", "Psite"], sort=False, dropna=False).indices
+    groups_b = beta.groupby(["Kinase"], sort=False).indices
+    lo = np.r_[np.zeros(n_alpha), np.full(len(beta), lower)]
+    hi = np.r_[np.ones(n_alpha), np.full(len(beta), upper)]
+    residual = []
+    for x in params:
+        r = [abs(x[idx].sum() - 1.0) for idx in groups_a.values()] + [abs(x[n_alpha + idx].sum() - 1.0)
+                                                                       for idx in groups_b.values()]
+        r.append(float(np.max(np.maximum(np.maximum(lo - x, x - hi), 0.0), initial=0.0)))
+        residual.append(max(r))
+    residual = np.array(residual)
+    succ = ms.set_index("start_id").loc[start_ids, "success"].astype(bool).to_numpy()
+    selected = int(run_config.get("selected_start", int(start_ids[np.argmin(funs)])))
+    t["multistart"] = pd.DataFrame({"start": start_ids.astype(np.int64), "seed": seeds.astype(np.int64),
+                                    "objective": funs, "success": succ, "residual": residual,
+                                    "accepted": succ & (residual <= 1e-10), "selected": start_ids == selected})
+    conv = ms.rename(columns={"start_id": "start"}).set_index("start").loc[start_ids].reset_index()
+    t["convergence"] = pd.DataFrame({"start": conv["start"].astype(np.int64), "rank": conv["rank"].astype(np.int64),
+                                     "objective": conv["fun"], "delta_from_best": conv["delta_from_best"],
+                                     "success": conv["success"].astype(bool),
+                                     "constr_violation": conv["constr_violation"],
+                                     "runtime_s": conv["runtime_s"], "param_l2_norm": conv["param_l2_norm"]})
+    labels = ([("alpha", g, _site(p), k, None) for g, p, k in alpha[["Gene", "Psite", "Kinase"]].itertuples(index=False)]
+              + [("beta", None, None, k, _site(p)) for k, p in beta[["Kinase", "Psite"]].itertuples(index=False)])
+    rows = []
+    for sid, x in zip(start_ids, params):
+        for (kind, g, p, k, comp), v in zip(labels, x):
+            rows.append((int(sid), kind, g, p, k, comp, float(v)))
+    t["multistart_parameters"] = pd.DataFrame(rows, columns=["start", "parameter", "protein", "psite", "kinase",
+                                                             "component", "value"])
+
+    t["observed"] = _tidy_series(observed, tp)
+    t["estimated"] = _tidy_series(estimated, tp)
+
+    summary = sheets["Summary"]
+    num = pd.to_numeric(summary["Value"], errors="coerce")
+    t["metrics"] = pd.DataFrame({"metric": summary["Metric"].astype(str), "value": num,
+                                 "text": [None if pd.notna(n) else (None if pd.isna(v) else str(v))
+                                          for n, v in zip(num, summary["Value"])]})
+
+    # The check logs and prints its tables; a bundle must not write into the results folder's log.
+    with _quiet():
+        chk = process_excel_results(workbook, beta_bounds=(lower, upper))
+    tol = chk["tolerance"]
+    rows = [("alpha_sum", f"{g} {p}" if p == p else str(g), float(r), tol, bool(r <= tol))
+            for (g, p), r in chk["alpha_sum_residuals"].items()]
+    rows += [("beta_sum", str(k), float(r), tol, bool(r <= tol)) for k, r in chk["beta_sum_residuals"].items()]
+    rows += [(f"{r.parameter}_bound", r.label, float(max(r.lower - r.value, r.value - r.upper)), tol, False)
+             for r in chk["bound_violations"].itertuples()]
+    t["constraint_checks"] = pd.DataFrame(rows, columns=["check", "label", "residual", "tolerance", "passed"])
+
+    if "KKT" in sheets:
+        k = sheets["KKT"]
+        t["kkt_conditions"] = pd.DataFrame({"condition": k["condition"], "residual": k["residual"],
+                                            "tolerance": k["tolerance"], "passed": k["passed"].astype(bool),
+                                            "source": k["source"] if "source" in k else None})
+        km = sheets["KKT Multipliers"]
+        t["kkt_multipliers"] = pd.DataFrame({"kind": km["kind"], "index": km["index"].astype(np.int64),
+                                             "label": km["label"], "value": km["value"]})
+
+    # The series the model used: input1, scaled as configured.
+    series = pd.read_csv(run_config["inputs"][0]["path"]) if Path(run_config["inputs"][0]["path"]).exists() else None
+    if series is not None:
+        series = apply_scaling(series, TIME_COLUMNS, cfg["scaling_method"], cfg["split_point"],
+                               cfg["segment_points"])
+        from kinopt.analysis import reconstruction
+        rec = reconstruction(alpha, beta, series, tp, transform=transform)
+        est_t = t["estimated"].rename(columns={"entity": "protein", "site": "psite", "value": "estimated"})
+        rec["psite"] = rec["psite"].map(_site)
+        mrg = est_t.merge(rec, on=["protein", "psite", "time"], how="left")
+        err = (mrg["estimated"] - mrg["value_reconstructed"]).abs()
+        per = mrg.assign(err=err).groupby(["protein", "psite"], sort=False, dropna=False)["err"].max().reset_index()
+        t["reconstruction"] = pd.DataFrame({"protein": per["protein"], "psite": per["psite"],
+                                            "max_abs_error": per["err"], "tolerance": 1e-12,
+                                            "reproduced": per["err"] <= 1e-12})
+        t.update(_analysis_tables(alpha, beta, series, observed, estimated, tp, transform, (lower, upper)))
+
+    context = {"run_config": run_config, "workbook": workbook, "results_dir": results_dir, "params": params,
+               "param_labels": [" ".join(str(x) for x in lab if x is not None) for lab in labels],
+               "start_ids": start_ids, "series": series, "time_points": tp}
+    return t, context
+
+
+def _typed_table(name: str, df: pd.DataFrame, spec: dict) -> pa.Table:
+    """Cast a DataFrame to the contract's columns and dtypes (extra columns are kept as inferred)."""
+    df = df.reset_index(drop=True)
+    arrays, fields = [], []
+    for col in spec["columns"]:
+        if col["name"] not in df.columns:
+            raise ValueError(f"table {name}: column {col['name']} is missing")
+        typ = _PA_TYPES[col["dtype"]]
+        values = df[col["name"]]
+        pylist = [None if (v is None or (isinstance(v, float) and np.isnan(v)) or v is pd.NA) else v
+                  for v in values.astype(object).tolist()]
+        if col["dtype"] == "string":
+            pylist = [None if v is None else str(v) for v in pylist]
+        elif col["dtype"] == "int64":
+            pylist = [None if v is None else int(v) for v in pylist]
+        elif col["dtype"] == "float64":
+            pylist = [None if v is None else float(v) for v in pylist]
+        elif col["dtype"] == "bool":
+            pylist = [None if v is None else bool(v) for v in pylist]
+        arrays.append(pa.array(pylist, type=typ))
+        fields.append(pa.field(col["name"], typ, nullable=bool(col["nullable"])))
+    for extra in [c for c in df.columns if c not in {x["name"] for x in spec["columns"]}]:
+        arr = pa.array(df[extra].astype(object).where(df[extra].notna(), None).tolist())
+        arrays.append(arr)
+        fields.append(pa.field(str(extra), arr.type))
+    return pa.Table.from_arrays(arrays, schema=pa.schema(fields))
+
+
+def make_bundle(results_dir, out_dir=None, zip=False, max_input_bytes=DEFAULT_MAX_INPUT_BYTES) -> Path:
+    """Write a run bundle for a results folder (the folder itself is not changed).
+
+    Args:
+        results_dir (str | Path): A results folder written by ``kinopt.api.run`` or the command line.
+        out_dir (str | Path | None): Bundle folder to write; default ``<results_dir>.kinopt`` next to it. It must
+            not exist yet.
+        zip (bool): Also write ``<bundle>.zip`` (the folder is kept); the zip path is returned.
+        max_input_bytes (int): Inputs larger than this are referenced by sha256 instead of copied.
+
+    Returns:
+        Path: The bundle folder, or the zip file with ``zip=True``.
+
+    Raises:
+        FileExistsError: The bundle folder already exists.
+    """
+    results_dir = Path(results_dir)
+    out = Path(out_dir) if out_dir is not None else results_dir.parent / f"{results_dir.name}.kinopt"
+    if out.exists():
+        raise FileExistsError(f"{out} exists; choose a new bundle folder")
+    contract = load_contract()
+    tables, ctx = build_tables(results_dir)
+    rc = ctx["run_config"]
+    warnings, missing, skipped = [], [], []
+
+    staging = out.with_name(out.name + f".partial-{uuid.uuid4().hex[:8]}")
+    (staging / "provenance").mkdir(parents=True)
+    files = []
+
+    def record(path: Path, kind: str, **extra):
+        files.append({"path": path.relative_to(staging).as_posix(), "sha256": _sha256(path),
+                      "bytes": path.stat().st_size, "kind": kind, **extra})
+
+    # provenance
+    prov = staging / "provenance"
+    shutil.copy2(ctx["workbook"], prov / ctx["workbook"].name)
+    (prov / "run_config.json").write_text(json.dumps(rc, indent=2, default=str))
+    (prov / "config_resolved.json").write_text(json.dumps(rc["config"], indent=2, default=str))
+    logs = sorted((results_dir / "logs").glob("*.log")) if (results_dir / "logs").exists() else []
+    if logs:
+        (prov / "logs").mkdir()
+        for log in logs:
+            shutil.copy2(log, prov / "logs" / log.name)
+    else:
+        missing.append({"item": "logs", "reason": "no log files in the results folder"})
+    inputs = []
+    for item in rc["inputs"]:
+        src = Path(item["path"])
+        entry = {"name": item["name"], "sha256": item["sha256"], "bytes": int(item["bytes"]),
+                 "description": f"{item['name']}.csv as used by the run", "copied": False}
+        if src.exists() and _sha256(src) == item["sha256"] and src.stat().st_size <= max_input_bytes:
+            (prov / "inputs").mkdir(exist_ok=True)
+            shutil.copy2(src, prov / "inputs" / f"{item['name']}.csv")
+            entry["copied"] = True
+            entry["path"] = f"provenance/inputs/{item['name']}.csv"
+        else:
+            reason = ("larger than the copy limit" if src.exists() and src.stat().st_size > max_input_bytes
+                      else "not available or changed since the run")
+            warnings.append({"code": "input_not_copied", "message": f"{item['name']} {reason}; referenced by sha256"})
+        inputs.append(entry)
+    for p in sorted(prov.rglob("*")):
+        if p.is_file():
+            record(p, "provenance")
+
+    # tables
+    (staging / "tables").mkdir()
+    for name, spec in contract["tables"].items():
+        if name not in tables:
+            missing.append({"item": f"table {name}", "reason": "input1 not available" if ctx["series"] is None
+                            else "not produced"})
+            continue
+        table = _typed_table(name, tables[name], spec)
+        path = staging / "tables" / f"{name}.parquet"
+        pq.write_table(table, path)
+        record(path, "table", table=name, rows=table.num_rows,
+               columns=[{"name": f.name, "dtype": next((c["dtype"] for c in spec["columns"] if c["name"] == f.name),
+                                                       str(f.type)), "nullable": f.nullable} for f in table.schema])
+
+    # arrays
+    (staging / "arrays").mkdir()
+    arr_path = staging / "arrays" / "multistart_params.npy"
+    np.save(arr_path, np.asarray(ctx["params"], dtype=np.float64))
+    record(arr_path, "array", array={"name": "multistart_params", "dtype": "float64",
+                                     "shape": list(np.shape(ctx["params"])), "axes": ["start", "parameter"]})
+
+    # resim: what a viewer needs to recompute predictions under changed weights
+    if ctx["series"] is not None:
+        (staging / "resim").mkdir()
+        s = ctx["series"]
+        long = s.melt(id_vars=["GeneID", "Psite"], value_vars=TIME_COLUMNS, var_name="col", value_name="value")
+        long["time"] = long["col"].map({c: ctx["time_points"][i] for i, c in enumerate(TIME_COLUMNS)})
+        kin = set(tables["regulator_weights"]["kinase"])
+        long = long[long["GeneID"].isin(kin)]
+        series_tbl = pd.DataFrame({"kinase": long["GeneID"], "component": long["Psite"].map(_site),
+                                   "time": long["time"], "value": long["value"]})
+        spec = contract["resim"]["kinase_series"]
+        path = staging / "resim" / "kinase_series.parquet"
+        pq.write_table(_typed_table("kinase_series", series_tbl, spec), path)
+        record(path, "resim", table="kinase_series", rows=len(series_tbl))
+        model = {"equation": "prediction_i(t) = transform(sum_k alpha_ik * sum_j beta_kj * X_kj(t))",
+                 "transform": rc["config"]["prediction_transform"],
+                 "transforms": {"clip": "max(0, x)", "none": "x", "softplus": "log(1 + exp(x))"},
+                 "alpha": "tables/edge_weights.parquet (protein, psite, kinase, alpha)",
+                 "beta": "tables/regulator_weights.parquet (kinase, component, beta)",
+                 "series": "resim/kinase_series.parquet (kinase, component, time, value); component null = protein",
+                 "constraints": {"alpha": "sum over a site's kinases = 1, 0 <= alpha <= 1",
+                                 "beta": "sum over a kinase's components = 1, lower <= beta <= upper"}}
+        path = staging / "resim" / "model.json"
+        path.write_text(json.dumps(model, indent=2))
+        record(path, "resim")
+    else:
+        missing.append({"item": "resim", "reason": "input1 not available"})
+
+    git = rc.get("git") or {}
+    cfg_json = json.dumps(rc["config"], sort_keys=True, default=str).encode()
+    manifest = {
+        "bundle_schema": BUNDLE_SCHEMA,
+        "bundle_id": "kopt-" + hashlib.sha256(cfg_json + rc["created_utc"].encode()).hexdigest()[:16],
+        "created_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "run_created_utc": rc["created_utc"],
+        "producer": {"kinopt_version": rc.get("kinopt_version", __version__), "git_commit": git.get("commit"),
+                     "git_branch": git.get("branch"), "git_dirty": git.get("dirty"),
+                     "repository": "https://github.com/bibymaths/KinOpt", "doi": KINOPT_DOI,
+                     "bundle_writer_version": __version__},
+        "workflows": ["local"],
+        "model": {"model_id": "kinopt-local", "variant": rc["config"]["prediction_transform"],
+                  "description": "kinase weights alpha and kinase-component weights beta, fitted by "
+                                 f"{rc['config']['method']}"},
+        "config": rc["config"],
+        "config_sha256": hashlib.sha256(cfg_json).hexdigest(),
+        "parameter_order_sha256": hashlib.sha256("\n".join(ctx["param_labels"]).encode()).hexdigest(),
+        "seeds": {"start_seed": int(rc["config"]["start_seed"]), "base_seed": int(rc["config"]["base_seed"]),
+                  "starts": [int(s) for s in rc["seeds"]]},
+        "selected_start": int(rc["selected_start"]),
+        "inputs": inputs,
+        "files": sorted(files, key=lambda f: f["path"]),
+        "missing": missing,
+        "skipped": skipped,
+        "warnings": warnings,
+    }
+    (staging / "manifest.json").write_text(json.dumps(manifest, indent=2, default=str))
+    staging.rename(out)
+
+    if zip:
+        zpath = out.with_name(out.name + ".zip")
+        with zipfile.ZipFile(zpath, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            for p in sorted(out.rglob("*")):
+                if p.is_file():
+                    zf.write(p, (Path(out.name) / p.relative_to(out)).as_posix())
+        return zpath
+    return out

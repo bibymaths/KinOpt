@@ -72,6 +72,7 @@ class RunConfig:
         fit_analysis (bool): Run the fit analysis (``kinopt.fitanalysis``) after the fit.
         report (bool): Organize the outputs into folders and write ``report.html``.
         copy_to_ode_data_dir (Path | None): Also copy the workbook into this folder.
+        bundle (bool): Write the run bundle ``<results_dir>/<results_dir name>.kinopt.zip`` (see ``kinopt.bundle``).
     """
 
     input1: Path
@@ -98,6 +99,7 @@ class RunConfig:
     fit_analysis: bool = True
     report: bool = True
     copy_to_ode_data_dir: Path | None = None
+    bundle: bool = True
 
     def __post_init__(self):
         for name in _PATH_FIELDS:
@@ -317,6 +319,7 @@ class RunResult:
         selected_start (int): Start id of the selected start.
         multistart (DataFrame): One row per start: start_id, seed, fun, success, constr_violation, runtime_s.
         kkt: KKT diagnostics of the selected start (``kinopt.optimality.kkt_diagnostics.KKTReport``).
+        bundle (Path | None): The run bundle (zip), if written.
     """
 
     config: RunConfig
@@ -326,6 +329,7 @@ class RunResult:
     selected_start: int
     multistart: pd.DataFrame
     kkt: object
+    bundle: Path | None = None
 
 
 def _git_info():
@@ -490,12 +494,20 @@ def run(config: RunConfig, progress=None) -> RunResult:
         organize_output_files(out_dir, genes={gene for gene, _ in P_initial},
                               keep={workbook.name, "run_config.json"})
         create_report(out_dir)
+    bundle_path = None
+    if c.bundle:
+        import shutil
+        from kinopt.bundle import make_bundle
+        folder = out_dir / f"{out_dir.name}.kinopt"
+        bundle_path = make_bundle(out_dir, out_dir=folder, zip=True)
+        shutil.rmtree(folder)
+        logger.info(f"Run bundle: {bundle_path}")
     logger.info(f"Results in {out_dir}")
 
     summary = pd.DataFrame([{"start_id": o.start_id, "seed": o.seed, "fun": o.fun, "success": o.success,
                              "constr_violation": o.constr_violation, "runtime_s": o.runtime_s} for o in outcomes])
     return RunResult(config=c, results_dir=out_dir, workbook=workbook, best_objective=float(best.fun),
-                     selected_start=int(best.start_id), multistart=summary, kkt=kkt)
+                     selected_start=int(best.start_id), multistart=summary, kkt=kkt, bundle=bundle_path)
 
 
 # ----------------------------------------------------------------------------------------------- results

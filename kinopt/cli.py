@@ -39,7 +39,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-plots", action="store_true", help="skip the plots")
     p.add_argument("--no-fit-analysis", action="store_true", help="skip the fit analysis")
     p.add_argument("--no-report", action="store_true", help="skip organizing the outputs and report.html")
-    p.add_argument("--bundle", action="store_true", help="also write a run bundle (see `kinopt bundle`)")
+    p.add_argument("--no-bundle", action="store_true", help="skip the run bundle (<results>/<name>.kinopt.zip)")
+
+    p = sub.add_parser("bundle", help="write a run bundle from a results folder, or check one (--check)")
+    p.add_argument("path", type=Path, help="results folder (or, with --check, a bundle folder or .zip)")
+    p.add_argument("--check", action="store_true", help="validate a bundle against the contract and its hashes")
+    p.add_argument("--out", type=Path, default=None, help="bundle folder to write (default <results>.kinopt)")
+    p.add_argument("--zip", action="store_true", help="also write <bundle>.zip")
+    p.add_argument("--max-input-mb", type=float, default=50.0,
+                   help="inputs larger than this are referenced by sha256, not copied (default 50)")
 
     p = sub.add_parser("validate", help="check input1 and input2 before a run")
     _add_config(p)
@@ -52,14 +60,29 @@ def _run(args) -> int:
     from kinopt import api
     overrides = {field: getattr(args, opt.lstrip("-").replace("-", "_")) for opt, (field, _) in _RUN_OPTIONS.items()}
     overrides = {k: v for k, v in overrides.items() if v is not None}
-    overrides.update(plots=not args.no_plots, fit_analysis=not args.no_fit_analysis, report=not args.no_report)
+    overrides.update(plots=not args.no_plots, fit_analysis=not args.no_fit_analysis, report=not args.no_report,
+                     bundle=not args.no_bundle)
     config = api.load_config(args.config, **overrides)
     result = api.run(config)
     print(f"best objective {result.best_objective:.10g} (start {result.selected_start}); results in "
           f"{result.results_dir}")
-    if args.bundle:
-        from kinopt.bundle import make_bundle
-        print(f"bundle: {make_bundle(result.results_dir)}")
+    if result.bundle is not None:
+        print(f"run bundle: {result.bundle}")
+    return 0
+
+
+def _bundle(args) -> int:
+    from kinopt.bundle import check_bundle, make_bundle
+    if args.check:
+        report = check_bundle(args.path)
+        for w in report.warnings:
+            print(f"warning: {w}")
+        for e in report.errors:
+            print(f"error: {e}")
+        print(f"{args.path}: {'ok' if report.ok else 'INVALID'} ({len(report.errors)} errors)")
+        return 0 if report.ok else 1
+    out = make_bundle(args.path, out_dir=args.out, zip=args.zip, max_input_bytes=int(args.max_input_mb * 2**20))
+    print(f"run bundle: {out}")
     return 0
 
 
@@ -88,7 +111,7 @@ def main(argv=None) -> int:
         int: Exit status.
     """
     args = build_parser().parse_args(argv)
-    return {"run": _run, "validate": _validate}[args.command](args)
+    return {"run": _run, "validate": _validate, "bundle": _bundle}[args.command](args)
 
 
 if __name__ == "__main__":
