@@ -81,10 +81,11 @@ PYTHONPATH=. python -m kinopt.local [--method scipy-slsqp] [--copy_to_ode_data_d
 
 | Path | Content |
 |---|---|
-| `kinopt/kinopt_results.xlsx` | Sheets `Alpha Values`, `Beta Values`, `Summary`, `Observed`, `Estimated`, `Residuals` (best start) |
-| `multistart/multistart_summary.csv` | Objective, success and constraint violation of every start |
+| `kinopt_results.xlsx` | Sheets `Alpha Values`, `Beta Values`, `Summary`, `Observed`, `Estimated`, `Residuals` (best start) |
+| `General/multistart_summary.csv` | Objective, success and constraint violation of every start |
 | `General/multistart_params.npz` | Parameter vector of every start |
-| `<GENE>/` | Per-protein fit and residual plots |
+| `General/` | Also the analysis plots and tables (goodness of fit, parameter distributions, constraint residuals, observed range, kinase-substrate table) |
+| `<GENE>/` | Per-gene fit and residual plots (one folder per fitted gene) |
 | `report.html` | Report of all plots and tables |
 | `logs/` | Run log |
 
@@ -98,9 +99,8 @@ copied into `paths.ode_data_dir` only with `--copy_to_ode_data_dir`.
 
 `kinopt.fitanalysis` provides post-fit analysis helpers for reviewing optimization outputs (goodness of fit, PCA and
 t-SNE of the parameters, parameter distributions, kinase-substrate tables). It runs at the end of `kinopt.local`
-on that run's workbook. To run it again on an existing results folder, call
-`kinopt.fitanalysis.__main__.optimization_performance()` with the same `config.toml`. The module entry point
-(`python -m kinopt.fitanalysis`, task `kinopt-fitanalysis`) currently does not call it.
+on that run's workbook. To run it again on an existing results folder (the workbook at the top of
+`paths.results_dir`), use `python -m kinopt.fitanalysis` or the task `pixi run kinopt-fitanalysis`.
 
 ---
 

@@ -246,7 +246,7 @@ class LazyLogger:
     A logger that already has handlers (set up by another module) is reused instead of being set up again.
 
     Args:
-        **kwargs: Arguments for ``setup_logger``; ``name`` should be given explicitly.
+        **kwargs (Any): Arguments for ``setup_logger``; ``name`` should be given explicitly.
     """
 
     def __init__(self, **kwargs):

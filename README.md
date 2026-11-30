@@ -53,7 +53,7 @@ pixi run kinopt-local          # PYTHONPATH=. python -m kinopt.local
 
 Put `input1.csv` (time series: `GeneID`, `Psite`, `x1` … `x14`) and `input2.csv` (sites and their kinases:
 `GeneID`, `Psite`, `Kinase`) in `data/`, or set `[paths]` in `config.toml`. Results go to `paths.results_dir`: the
-workbook `kinopt/kinopt_results.xlsx` (α, β, summary, observed, estimated and residual series), the multistart
+workbook `kinopt_results.xlsx` (α, β, summary, observed, estimated and residual series), the multistart
 records, per-protein plots and `report.html`. Use a new results folder for each run.
 
 Settings are in `config.toml` (see the [configuration reference](https://bibymaths.github.io/KinOpt/Documentation/configuration.html)):

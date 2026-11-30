@@ -140,7 +140,7 @@ def main():
     post_optimization_results(beta_bounds=(lb, ub))
     optimization_performance()
 
-    organize_output_files(OUT_DIR)
+    organize_output_files(OUT_DIR, genes={gene for gene, _ in P_initial}, keep={OUT_FILE.name})
     create_report(OUT_DIR)
 
     logger.info(f'Report & Results {location(str(OUT_DIR))}')

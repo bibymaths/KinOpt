@@ -236,41 +236,33 @@ def create_report(results_dir: str, output_file: str = "report.html"):
         f.write("\n".join(html_parts))
 
 
-def organize_output_files(*directories):
-    """Sort the files of each directory into per-protein folders and a ``General`` folder.
+def organize_output_files(*directories, genes=None, keep=()):
+    """Sort the files of each directory into per-gene folders and a ``General`` folder.
 
-    A file whose name matches ``<prefix>_*.{json,svg,png,html,csv,xlsx}``, with ``<prefix>`` alphanumeric,
-    is moved to the folder ``<prefix>`` (e.g. ``ABL2_fit_.png`` to ``ABL2/``). This also applies to
-    non-gene files such as ``multistart_summary.csv``. All remaining files go to ``General``.
-    Subdirectories are not touched; a path that is not a directory is skipped with a printed warning.
+    A file named ``<gene>_...`` for one of ``genes`` is moved to the folder ``<gene>`` (e.g. ``ABL2_fit_.png`` to
+    ``ABL2/``). Files named in ``keep`` stay where they are; all other files go to ``General``. Subdirectories
+    are not touched; a path that is not a directory is skipped with a printed warning.
 
     Args:
         *directories (str | Path): Directories to organize.
+        genes (Iterable[str] | None): Gene names that get their own folder. If None, no file is filed by gene.
+        keep (Iterable[str]): File names left in place (e.g. the results workbook).
     """
-    protein_regex = re.compile(r'([A-Za-z0-9]+)_.*\.(json|svg|png|html|csv|xlsx)$')
+    # Longest names first, so that a gene whose name extends another's is matched to the right folder.
+    gene_names = sorted(set(genes or ()), key=len, reverse=True)
+    keep = set(keep)
 
     for directory in directories:
         if not os.path.isdir(directory):
             print(f"Warning: '{directory}' is not a valid directory. Skipping.")
             continue
 
-        # Move files matching the protein pattern.
-        for filename in os.listdir(directory):
-            file_path = os.path.join(directory, filename)
-            if os.path.isfile(file_path):
-                match = protein_regex.search(filename)
-                if match:
-                    protein = match.group(1)
-                    protein_folder = os.path.join(directory, protein)
-                    os.makedirs(protein_folder, exist_ok=True)
-                    destination_path = os.path.join(protein_folder, filename)
-                    shutil.move(file_path, destination_path)
-
-        # After protein files have been moved, move remaining files to a "General" folder.
         general_folder = os.path.join(directory, "General")
-        os.makedirs(general_folder, exist_ok=True)
         for filename in os.listdir(directory):
             file_path = os.path.join(directory, filename)
-            if os.path.isfile(file_path):
-                destination_path = os.path.join(general_folder, filename)
-                shutil.move(file_path, destination_path)
+            if not os.path.isfile(file_path) or filename in keep:
+                continue
+            gene = next((g for g in gene_names if filename.startswith(f"{g}_")), None)
+            target = os.path.join(directory, gene) if gene else general_folder
+            os.makedirs(target, exist_ok=True)
+            shutil.move(file_path, os.path.join(target, filename))

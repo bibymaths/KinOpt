@@ -288,7 +288,8 @@ def plot_pca(result_df_sorted, y_axis_column):
 def perform_tsne(scaled_data, df):
     """Embed the scaled parameter values in one dimension with t-SNE.
 
-    Uses scikit-learn `TSNE` with one component, perplexity 30, 1000 iterations and `random_state=42`.
+    Uses scikit-learn `TSNE` with one component, perplexity 30 (at most the number of rows minus one, which
+    t-SNE requires for small problems), 1000 iterations and `random_state=42`.
 
     Args:
         scaled_data (ndarray): Standardized 'Value' column of `df`, shape (n, 1).
@@ -299,7 +300,7 @@ def perform_tsne(scaled_data, df):
         DataFrame: Columns 'Parameter', 'tSNE', 'Type' and 'Gene_Psite' (as in `perform_pca`), sorted by
         'Gene_Psite' then 'Type'.
     """
-    tsne = TSNE(n_components=1, perplexity=30, max_iter=1000, random_state=42)
+    tsne = TSNE(n_components=1, perplexity=min(30, len(scaled_data) - 1), max_iter=1000, random_state=42)
     tsne_result = tsne.fit_transform(scaled_data)
 
     tsne_df = pd.DataFrame(tsne_result, columns=['tSNE'])
