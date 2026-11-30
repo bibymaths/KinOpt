@@ -90,6 +90,6 @@ Cite KinOpt with the metadata in [CITATION.cff](https://github.com/bibymaths/Kin
 
 - **Code:** BSD-3-Clause, see [LICENSE](https://github.com/bibymaths/KinOpt/blob/main/LICENSE).
 - **Documentation:** CC BY 4.0, see [LICENSE-docs.md](https://github.com/bibymaths/KinOpt/blob/main/LICENSE-docs.md).
-- **Third-party material** (wordmark font outlines under SIL OFL 1.1, cited figures, dependencies):
+- **Third-party material** (wordmark font outlines under SIL OFL 1.1, dependencies):
   [THIRD_PARTY.md](https://github.com/bibymaths/KinOpt/blob/main/THIRD_PARTY.md).
 - Research use and no warranty: [TERMS_OF_USE.md](https://github.com/bibymaths/KinOpt/blob/main/TERMS_OF_USE.md). Reporting vulnerabilities: [SECURITY.md](https://github.com/bibymaths/KinOpt/blob/main/SECURITY.md).

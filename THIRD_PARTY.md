@@ -22,12 +22,6 @@ The site is built with Zensical (MIT), mkdocstrings and pymdown-extensions (buil
 contains the Zensical theme's assets, including the Lucide icons (ISC) and Font Awesome Free icons (icons CC BY 4.0,
 fonts SIL OFL 1.1, code MIT), under their own licenses as noted in the site files.
 
-## Third-party figures in the documentation
-
-`docs/assets/background/images/` includes figures adapted from published work (for example Macek et al.,
-*Annu. Rev. Pharmacol. Toxicol.* 2009, https://doi.org/10.1146/annurev.pharmtox.011008.145606, as cited on that
-page). Rights remain with their owners; they are not covered by KinOpt's licenses.
-
 ## Python dependencies (installed separately, not distributed)
 
 KinOpt's runtime dependencies are installed by Pixi (`pixi.toml`) or pip (`pyproject.toml`); none is bundled.

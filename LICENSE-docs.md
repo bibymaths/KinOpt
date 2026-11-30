@@ -14,6 +14,3 @@ Attribution: "KinOpt documentation, Abhinav Mishra, https://bibymaths.github.io/
 - **The KinOpt logo, wordmarks and favicons** (`docs/assets/brand/`) are covered by [`LICENSE`](LICENSE)
   (BSD-3-Clause); the wordmark letter shapes come from a font under the SIL Open Font License 1.1 (see
   [`THIRD_PARTY.md`](THIRD_PARTY.md)).
-- **Third-party figures**: the images in `docs/assets/background/images/` include figures adapted from published work
-  (sources are cited on that page). Their rights remain with their owners; they are not licensed under CC BY 4.0
-  by this project.
