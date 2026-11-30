@@ -41,7 +41,7 @@ def extract_parameters(P_initial, gene_kinase_counts, total_alpha, unique_kinase
 
 def compute_metrics(optimized_params, P_init_dense, t_max, gene_alpha_starts, gene_kinase_counts,
                     gene_kinase_idx, total_alpha, kinase_beta_starts, kinase_beta_counts,
-                    K_data, K_indices, K_indptr):
+                    K_data, K_indices, K_indptr, prediction_transform="clip"):
     """Compute the fitted series, residuals and error metrics for a parameter vector.
 
     Args:
@@ -57,10 +57,12 @@ def compute_metrics(optimized_params, P_init_dense, t_max, gene_alpha_starts, ge
         K_data (ndarray): CSR data of the kinase series matrix.
         K_indices (ndarray): CSR column indices of the kinase series matrix.
         K_indptr (ndarray): CSR row pointers of the kinase series matrix.
+        prediction_transform (str): Transform of the prediction (``"clip"``, ``"none"`` or ``"softplus"``), as
+            in the objective.
 
     Returns:
-        tuple: ``(P_est, residuals, mse, rmse, mae, mape, r_squared)``. ``P_est`` is the prediction
-        clipped at 0, shape (n_sites, n_time); ``residuals = P_init_dense - P_est``. MAPE is in percent
+        tuple: ``(P_est, residuals, mse, rmse, mae, mape, r_squared)``. ``P_est`` is the transformed
+        prediction (clipped at 0 by default), shape (n_sites, n_time); ``residuals = P_init_dense - P_est``. MAPE is in percent
         and skips entries whose observed value is below 1e-12 in magnitude. R-squared is NaN when the
         observed data have (near) zero variance.
     """
@@ -68,11 +70,10 @@ def compute_metrics(optimized_params, P_init_dense, t_max, gene_alpha_starts, ge
         optimized_params, t_max, P_init_dense.shape[0],
         gene_alpha_starts, gene_kinase_counts, gene_kinase_idx,
         total_alpha, kinase_beta_starts, kinase_beta_counts,
-        K_data, K_indices, K_indptr
+        K_data, K_indices, K_indptr, prediction_transform=prediction_transform
     )
 
     P_est = np.asarray(P_est, dtype=float)
-    P_est = np.clip(P_est, 0.0, None)
 
     residuals = P_init_dense - P_est
 

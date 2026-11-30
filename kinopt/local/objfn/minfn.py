@@ -7,6 +7,35 @@ import jax.numpy as jnp
 jax.config.update("jax_enable_x64", True)
 
 
+#: Transforms applied to the summed prediction, in the objective and in Estimated alike (issue #4).
+#: "clip" (default; the behaviour up to 0.10.0): max(0, x), whose gradient is 0 where x < 0, so a site predicted
+#: below zero at every time point does not move. "none": x unchanged (predictions may be negative). "softplus":
+#: log(1 + exp(x)), smooth and positive, with a non-zero gradient everywhere.
+PREDICTION_TRANSFORMS = ("clip", "none", "softplus")
+
+
+def apply_prediction_transform(pred, transform="clip"):
+    """Apply the prediction transform to the summed prediction.
+
+    Args:
+        pred (jax.Array): Summed prediction ``sum_k alpha_ik * a_k(t)``.
+        transform (str): One of ``PREDICTION_TRANSFORMS``.
+
+    Returns:
+        jax.Array: The transformed prediction.
+
+    Raises:
+        ValueError: ``transform`` is not one of ``PREDICTION_TRANSFORMS``.
+    """
+    if transform == "clip":
+        return jnp.clip(pred, 0.0, None)
+    if transform == "none":
+        return pred
+    if transform == "softplus":
+        return jnp.logaddexp(0.0, pred)  # log(1 + exp(x)) without overflow
+    raise ValueError(f"Unknown prediction_transform {transform!r}; choose from {', '.join(PREDICTION_TRANSFORMS)}")
+
+
 def _as_int_array(x):
     """Return metadata/index arrays as host NumPy integers for Python indexing."""
     return np.asarray(x, dtype=np.int64)
@@ -16,7 +45,7 @@ def _objective(params, P_init, t_max, n,
                gene_alpha_starts, gene_kinase_counts, gene_kinase_idx,
                total_alpha, kinase_beta_starts, kinase_beta_counts,
                K_data, K_indices, K_indptr,
-               time_weights, loss_flag):
+               time_weights, loss_flag, prediction_transform="clip"):
     """Compute the loss between observed and predicted site series.
 
     The prediction for site ``i`` is ``clip(sum_k alpha_ik * sum_j beta_kj * X_kj(t), 0)``, where
@@ -51,6 +80,7 @@ def _objective(params, P_init, t_max, n,
         K_indptr (array of int): CSR row pointers.
         time_weights (array): Per-time-point weights, used by the weighted loss.
         loss_flag (int): Integer loss selector (see above).
+        prediction_transform (str): Transform of the summed prediction, one of ``PREDICTION_TRANSFORMS``.
 
     Returns:
         jax.Array: Scalar JAX array with the loss value.
@@ -108,8 +138,8 @@ def _objective(params, P_init, t_max, n,
             kinase_idx = int(gene_kinase_idx_np[alpha_global_idx])
             pred = pred.at[i, :].add(alpha_val * M[kinase_idx, :])
 
-    # Predictions are clipped at 0, as in _estimated_series.
-    pred = jnp.clip(pred, 0.0, None)
+    # Same transform as in _estimated_series (clip by default).
+    pred = apply_prediction_transform(pred, prediction_transform)
 
     diff = P_init[:, :t_max] - pred
 
@@ -142,10 +172,11 @@ def _objective(params, P_init, t_max, n,
 
 def _estimated_series(params, t_max, n, gene_alpha_starts, gene_kinase_counts, gene_kinase_idx,
                       total_alpha, kinase_beta_starts, kinase_beta_counts,
-                      K_data, K_indices, K_indptr):
+                      K_data, K_indices, K_indptr, prediction_transform="clip"):
     """Predict the site time series from a parameter vector.
 
-    Uses the same model as ``_objective``: ``clip(sum_k alpha_ik * sum_j beta_kj * X_kj(t), 0)``.
+    Uses the same model as ``_objective``: ``transform(sum_k alpha_ik * sum_j beta_kj * X_kj(t))``, with the
+    transform ``prediction_transform`` (default ``"clip"``: ``max(0, x)``).
 
     Args:
         params (array): Flat parameter vector: all alpha values, then all beta values.
@@ -160,6 +191,7 @@ def _estimated_series(params, t_max, n, gene_alpha_starts, gene_kinase_counts, g
         K_data (array): CSR data of the kinase series matrix.
         K_indices (array of int): CSR column indices.
         K_indptr (array of int): CSR row pointers.
+        prediction_transform (str): Transform of the summed prediction, one of ``PREDICTION_TRANSFORMS``.
 
     Returns:
         jax.Array: JAX array of shape (n, t_max) with the predicted series.
@@ -212,14 +244,12 @@ def _estimated_series(params, t_max, n, gene_alpha_starts, gene_kinase_counts, g
             kinase_idx = int(gene_kinase_idx_np[alpha_global_idx])
             pred = pred.at[i, :].add(alpha_val * M[kinase_idx, :])
 
-    pred = jnp.clip(pred, 0.0, None)
-
-    return pred
+    return apply_prediction_transform(pred, prediction_transform)
 
 
 def _objective_wrapper(params, P_init_dense, t_max, gene_alpha_starts, gene_kinase_counts,
                        gene_kinase_idx, total_alpha, kinase_beta_starts, kinase_beta_counts,
-                       K_data, K_indices, K_indptr, time_weights, loss_type):
+                       K_data, K_indices, K_indptr, time_weights, loss_type, prediction_transform="clip"):
     """Evaluate the objective for a named loss type.
 
     Maps ``loss_type`` to the loss flag of ``_objective`` and uses the number of sites as divisor.
@@ -240,6 +270,7 @@ def _objective_wrapper(params, P_init_dense, t_max, gene_alpha_starts, gene_kina
         time_weights (array): Per-time-point weights (used only by ``"weighted"``).
         loss_type (str): One of ``"base"``, ``"weighted"``, ``"softl1"``, ``"cauchy"``, ``"arctan"``; any other
             value uses ``"base"``.
+        prediction_transform (str): Transform of the prediction, one of ``PREDICTION_TRANSFORMS``.
 
     Returns:
         jax.Array: Scalar JAX array with the loss value.
@@ -249,4 +280,4 @@ def _objective_wrapper(params, P_init_dense, t_max, gene_alpha_starts, gene_kina
     return _objective(params, P_init_dense, t_max, P_init_dense.shape[0],
                       gene_alpha_starts, gene_kinase_counts, gene_kinase_idx,
                       total_alpha, kinase_beta_starts, kinase_beta_counts,
-                      K_data, K_indices, K_indptr, time_weights, flag)
+                      K_data, K_indices, K_indptr, time_weights, flag, prediction_transform)
