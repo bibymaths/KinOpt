@@ -6,6 +6,17 @@ All notable changes to **KinOpt** are documented here. Release notes for users a
 This changelog is generated from the Git history with [git-cliff](https://git-cliff.org).
 
 
+## 0.13.1 - 2026-12-24
+
+
+### Documentation
+
+- Docs(citation): KinOpt 0.13.0's version DOI (10.5281/zenodo.25586485) [skip ci]
+
+### Build and maintenance
+
+- Chore(release): version 0.13.1 and its release notes
+
 ## 0.13.0 - 2026-12-24
 
 
@@ -27,6 +38,7 @@ This changelog is generated from the Git history with [git-cliff](https://git-cl
 ### Build and maintenance
 
 - Chore(release): version 0.13.0 and its release notes
+- Chore(release): version 0.13.0 in the changelog
 
 ## 0.12.1 - 2026-12-22
 
